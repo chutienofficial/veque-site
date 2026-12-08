@@ -106,16 +106,16 @@ scene.background = new THREE.Color(0xa8d8f0);
 scene.fog = new THREE.Fog(0xa8d8f0, 34, 80);
 
 const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 120);
-camera.position.set(7.5, 10.5, 12.5);
+camera.position.set(7.8, 5.6, 14.2); // thấp hơn chút để thấy tranh phông chân trời
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
 controls.minPolarAngle = THREE.MathUtils.degToRad(25);
-controls.maxPolarAngle = THREE.MathUtils.degToRad(70);
+controls.maxPolarAngle = THREE.MathUtils.degToRad(80);
 controls.minDistance = 7;
 controls.maxDistance = 40;
-controls.target.set(-0.6, 0.3, 0.2);
+controls.target.set(-0.6, 1.0, 0.2);
 controls.update();
 
 // ---------- Lights (Ngày/Đêm theo gameMs % DAY) ----------
@@ -183,6 +183,8 @@ const mats = {
 };
 
 const swayers = [];
+const fallbackMountains = [], farHills = new THREE.Group();
+scene.add(farHills);
 const codeTrees = [], codeBamboo = []; // cây dựng bằng code, ẩn đi khi model chibi nạp xong
 // Nhà dựng bằng code nằm trong nhóm riêng; khi model GLB (Tripo) tải xong thì ẩn nhóm này
 const houseGroup = new THREE.Group(), coopGroup = new THREE.Group(), hayGroup = new THREE.Group(), pomeloGroup = new THREE.Group();
@@ -216,7 +218,7 @@ function flushStatic(cast = true, receive = true, parent = scene) {
 // ---------- Build Static World ----------
 function buildWorld() {
   // Nền mở rộng xung quanh
-  const outerGeo = new THREE.PlaneGeometry(76, 76);
+  const outerGeo = new THREE.CircleGeometry(36.5, 64);
   outerGeo.rotateX(-Math.PI / 2);
   addStatic(mats.outerGround, outerGeo, 0, -0.06, 0);
 
@@ -392,7 +394,9 @@ function buildWorld() {
   });
 
   // Núi xa xanh lam
-  [[-24, -30, 9, 7], [-8, -34, 12, 9], [10, -32, 10, 8], [26, -28, 8, 6]].forEach(([x, z, r, h], k) => addStatic(k % 2 ? mats.mountain : mats.mountain2, new THREE.ConeGeometry(r, h, 7), x, h / 2 - 0.5, z, 0, k));
+  flushStatic(true, true);
+  // (núi xa dựng bằng code chỉ dùng khi không nạp được tranh phông chibi)
+  [[-24, -30, 9, 7], [-8, -34, 12, 9], [10, -32, 10, 8], [26, -28, 8, 6]].forEach(([x, z, r, h], k) => { const mt = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), k % 2 ? mats.mountain : mats.mountain2); mt.position.set(x, h / 2 - 0.5, z); mt.rotation.y = k; scene.add(mt); fallbackMountains.push(mt); });
   // Đồi chè trung du có hàng chè chạy theo đường đồng mức
   const hillGeo = new THREE.SphereGeometry(5.5, 12, 7, 0, Math.PI * 2, 0, Math.PI * 0.5);
   [
@@ -427,7 +431,7 @@ function buildWorld() {
   const plaque = new THREE.BoxGeometry(0.95, 0.38, 0.18);
   addStatic(mats.gold, plaque, tx, ty + 1.7, tz, 0, 0.25, 0);
 
-  flushStatic(true, true);
+  flushStatic(true, true, farHills); // đồi chè + Đền Hùng dựng bằng code: ẩn khi có tranh phông chibi
 
   // Đèn lồng hiên nhà
   world.lanterns.forEach(([x, y, z]) => { const l = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), mats.lanternM); l.position.set(x, y, z); l.scale.y = 1.25; houseGroup.add(l); });
@@ -1207,7 +1211,31 @@ function updateDayNight() {
   }
   scene.background.copy(skyTmp);
   scene.fog.color.copy(skyTmp);
+  // Tranh phông nhuộm theo giờ: trưa giữ nguyên màu, hoàng hôn ngả cam, đêm xanh thẫm
+  if (backdrop) {
+    if (!isNight) { const t = (hour - 6) / 12, edge = Math.min(1, Math.sin(t * Math.PI) * 2.2); backdrop.material.color.copy(colBackDusk).lerp(colBackDay, edge); }
+    else { const dusk = hour >= 18 && hour < 19 ? 1 - (hour - 18) : hour >= 5 && hour < 6 ? hour - 5 : 0; backdrop.material.color.copy(colBackNight).lerp(colBackDusk, dusk * 0.6); }
+  }
 }
+// ---------- Phông nền cảnh quan chibi (ảnh tĩnh do ChatGPT vẽ, cuộn quanh nông trại) ----------
+const colBackDay = new THREE.Color(0xffffff), colBackDusk = new THREE.Color(0xffc29a), colBackNight = new THREE.Color(0x34456e);
+let backdrop = null;
+new THREE.TextureLoader().load(new URL('../assets/3d/backdrop/chibi-landscape.webp', import.meta.url).href, tex => {
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.MirroredRepeatWrapping; tex.repeat.set(6, 1); // 6 lần quanh vòng, lật xen kẽ để mép nối liền
+  tex.anisotropy = 4;
+  const R = 36, H = (2 * Math.PI * R / 6) * tex.image.height / tex.image.width; // giữ đúng tỉ lệ tranh
+  const geo = new THREE.CylinderGeometry(R, R, H, 96, 1, true);
+  const m = new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false, depthWrite: false });
+  backdrop = new THREE.Mesh(geo, m);
+  backdrop.position.y = H / 2 - 0.6; // mép cỏ dưới tranh nằm sát mặt đất
+  backdrop.rotation.y = 0.6;
+  backdrop.renderOrder = -1;
+  scene.add(backdrop);
+  fallbackMountains.forEach(mt => (mt.visible = false)); farHills.visible = false;
+  clouds.forEach(c => scene.remove(c)); // tranh đã có mây chibi
+  updateDayNight();
+}, undefined, () => console.warn('Không nạp được tranh phông chibi, giữ núi dựng bằng code'));
 
 function signature() {
   return state.farm.plots.map(p => p ? p.crop + (p.ready === null ? 'n' : state.gameMs >= p.ready ? 'r' : 'g' + Math.floor((state.gameMs - (p.ready - E.crops[p.crop].hours * E.HOUR)) / (E.crops[p.crop].hours * E.HOUR) * 3)) : '-').join()
