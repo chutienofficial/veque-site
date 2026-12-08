@@ -172,6 +172,7 @@ const mats = {
 };
 
 const swayers = [];
+const codeTrees = [], codeBamboo = []; // cây dựng bằng code, ẩn đi khi model chibi nạp xong
 // Nhà dựng bằng code nằm trong nhóm riêng; khi model GLB (Tripo) tải xong thì ẩn nhóm này
 const houseGroup = new THREE.Group(), coopGroup = new THREE.Group(), hayGroup = new THREE.Group(), pomeloGroup = new THREE.Group();
 scene.add(houseGroup, coopGroup, hayGroup, pomeloGroup);
@@ -359,7 +360,7 @@ function buildWorld() {
   };
   [[0, 2, 1.1], [0, 8, 1.0], [11, 10, 1.15], [11, 4, 0.95]].forEach(([gx, gy, sc], i) => {
     const p = cellXZ(gx, gy), g = new THREE.Group();
-    g.position.set(p.x, 0, p.z); scene.add(g);
+    g.position.set(p.x, 0, p.z); scene.add(g); codeTrees.push({ g, x: p.x, z: p.z, sc, gx, gy });
     swayMesh(g, trunkGeo, mats.trunk, 0, 0.5 * sc, 0, 0, sc, sc, sc);
     swayMesh(g, crownGeo1, mats.foliage1, 0, 1.35 * sc, 0, gx, sc, sc, sc);
     swayMesh(g, crownGeo2, mats.foliage2, -0.2 * sc, 1.65 * sc, 0.15 * sc, gy, sc, sc, sc);
@@ -368,11 +369,11 @@ function buildWorld() {
   const stalkGeo = new THREE.CylinderGeometry(0.05, 0.06, 1.9, 5);
   const bLeafGeo = new THREE.ConeGeometry(0.32, 0.45, 5);
   [[1, 6], [1, 9], [11, 7]].forEach(([gx, gy], j) => {
-    const p = cellXZ(gx, gy);
+    const p = cellXZ(gx, gy); codeBamboo.push({ x: p.x, z: p.z, gs: [] });
     for (let k = 0; k < 5; k++) {
       const ox = (k - 2) * 0.14, oz = (k % 2 ? 0.12 : -0.12);
       const hScale = 0.85 + (k % 3) * 0.18;
-      const g = new THREE.Group(); g.position.set(p.x + ox, 0, p.z + oz); scene.add(g);
+      const g = new THREE.Group(); g.position.set(p.x + ox, 0, p.z + oz); scene.add(g); codeBamboo[codeBamboo.length - 1].gs.push(g);
       swayMesh(g, stalkGeo, mats.bamboo, 0, 0.95 * hScale, 0, 0, 1, hScale, 1, (k % 2 ? 0.05 : -0.05), (k - 2) * 0.04);
       swayMesh(g, bLeafGeo, mats.foliage2, 0, 1.9 * hScale, 0, k);
       swayers.push({ g, amp: 0.07, speed: 1.6 + k * 0.13, phase: j * 2 + k * 0.6 });
@@ -481,6 +482,22 @@ placeModel('jars.glb', { width: 1.0, x: 0.75, z: -4.5, rotY: -0.4 });
 placeModel('buffalo.glb', { width: 1.7, x: -3.6, z: 4.7, rotY: 0.9 });
 placeModel('dog.glb', { width: 0.6, x: 0.9, z: 1.9, rotY: 0.5 });
 [[2.5, 2.5, 0.3], [2.75, 2.65, 2.2], [3.5, 2.4, 4]].forEach(([x, z, r]) => placeModel('chick.glb', { width: 0.22, x, z, rotY: r }));
+// Cây chibi: một lần nạp, nhân bản cho từng chỗ; vẫn đung đưa theo gió
+function plantClones(file, width, spots, sway) {
+  loadModel(file, width, m => {
+    spots.forEach((sp, i) => {
+      const c = i ? m.clone(true) : m;
+      const s = sp.sc || 1; c.scale.setScalar(s);
+      c.position.set(sp.x, 0, sp.z); c.rotation.y = sp.rotY || i * 1.3;
+      const g = new THREE.Group(); g.add(c); scene.add(g);
+      swayers.push({ g, amp: sway, speed: 1.2 + i * 0.1, phase: i * 1.9 });
+      (sp.hide || []).forEach(h => { h.visible = false; const k = swayers.findIndex(w => w.g === h); if (k >= 0) swayers.splice(k, 1); });
+    });
+  });
+}
+plantClones('bamboo.glb', 1.5, codeBamboo.map(b => ({ x: b.x, z: b.z, hide: b.gs })), 0.03);
+// Chuối thay cho 2 cây tán tròn ở mép vườn, 2 cây còn lại giữ nguyên
+plantClones('banana.glb', 1.6, codeTrees.filter((t, i) => i % 2 === 1).map(t => ({ x: t.x, z: t.z, sc: t.sc, hide: [t.g] })), 0.02);
 // Gà mái: giữ chuyển động cũ, thay thân hình khối bằng model
 let henModel = null;
 function dressHen(g) {
