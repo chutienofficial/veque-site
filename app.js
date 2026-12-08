@@ -113,7 +113,7 @@ function setup() {
 
 // ---------- Khung chung ----------
 function topBar(title, sub) {
-  return `<section class="hero"><span class="tag" style="align-self:flex-start">${state.phase === 'city' ? 'CHƯƠNG 1 · TÍCH LŨY' : 'CHƯƠNG 2 · NÔNG TRẠI'}</span><h1>${title}</h1><p>${sub}</p></section>
+  return `<section class="hero"><span class="tag" style="align-self:flex-start">${state.phase === 'city' ? 'CHƯƠNG 1 · BỎ PHỐ' : 'CHƯƠNG 2 · VỀ QUÊ'}</span><h1>${title}</h1><p>${sub}</p></section>
   <div class="stats"><div class="stat"><small>Tiền mặt</small><b class="${state.cash < 0 ? 'danger' : ''}">${money(state.cash)}</b>${state.debt > 0 ? `<small class="danger">Nợ: ${money(state.debt)}</small>` : ''}</div>
   <div class="stat"><small>Thời gian game</small><b id="clock">${clock()}</b></div>
   <div class="stat"><small>Điểm đến</small><b>${esc(state.profile.region)}</b></div></div>`;
@@ -150,14 +150,43 @@ function city() {
   ${line('Thời gian lao động còn lại', months === null ? 'Không đủ thu nhập' : months.toFixed(2) + ' tháng game')}
   ${perks.length ? `<p class="muted">Hành trang: ${perks.map(esc).join(' · ')}</p>` : ''}
   <button id="buy" class="wide gold" ${short || !p.valid || ev ? 'disabled' : ''}>Mua đất · Về quê 🏡</button>
-  <p class="muted">Quỹ dự phòng 30 triệu vẫn nằm trong tiền mặt sau giao dịch. Phiên bản này xây dựng tức thời.</p></section></div>`;
+  <p class="muted">Quỹ dự phòng 30 triệu vẫn nằm trong tiền mặt sau giao dịch. Phiên bản này xây dựng tức thời.</p></section></div>` + cityScene();
   const jc = document.querySelector('#jobChange'); jc.value = state.job;
   jc.onchange = () => { state.job = jc.value; toast('Đã đổi nghề: ' + E.jobs[jc.value].name); render(); };
-  document.querySelectorAll('[data-work]').forEach(b => b.onclick = () => { const wasHome = state.homeMode; E.work(state, Number(b.dataset.work)); afterWork(wasHome); });
-  document.querySelector('#workUntil').onclick = () => { const wasHome = state.homeMode, d = E.work(state, 3650, { until: true }); toast('Đã làm việc ' + d + ' ngày.'); afterWork(wasHome); };
+  document.querySelectorAll('[data-work]').forEach(b => b.onclick = () => { const wasHome = state.homeMode, c0 = state.cash; E.work(state, Number(b.dataset.work)); lastEarn = state.cash - c0; afterWork(wasHome); });
+  document.querySelector('#workUntil').onclick = () => { const wasHome = state.homeMode, c0 = state.cash, d = E.work(state, 3650, { until: true }); lastEarn = state.cash - c0; toast('Đã làm việc ' + d + ' ngày.'); afterWork(wasHome); };
   document.querySelectorAll('[data-choose]').forEach(b => b.onclick = () => { const wasHome = state.homeMode; E.choose(state, Number(b.dataset.choose)); homeModeToast(wasHome); render(); document.querySelector('#workUntil')?.focus(); });
   document.querySelector('#changeArea').onclick = () => { const el = document.querySelector('#areaChange'); if (el.reportValidity() && Number.isInteger(Number(el.value))) { state.profile.area = Number(el.value); toast('Đã cập nhật diện tích ' + el.value + ' m²'); render(); } };
   document.querySelector('#buy').onclick = () => { if (confirm('Xác nhận mua đất, xây dựng và chuyển sang nông trại?')) { if (act(E.buy(state), 'Chào mừng về quê! Nông trại đã sẵn sàng.', 'Chưa đủ điều kiện mua.')) window.scrollTo(0, 0); render(); } };
+}
+// ---------- Chương 1 · Bỏ phố: cảnh thành phố động theo nghề ----------
+let lastEarn = 0;
+function cityScene() {
+  const g = window.VQShell?.profile()?.gender === 'f' ? 'f' : 'm', face = `assets/ui/face-${g}.webp`, body = `assets/ui/avatar-${g}.webp`;
+  const job = E.jobs[state.job] ? state.job : 'none', day = state.workDays || 0;
+  const seed = n => { let x = Math.sin(n * 99.13) * 1e4; return x - Math.floor(x); };
+  const towers = k => Array.from({ length: 22 }, (_, i) => `<i style="height:${(35 + seed(i + k) * 60).toFixed(0)}%;width:${(5 + seed(i * 3 + k) * 4).toFixed(1)}%"></i>`).join('');
+  const props = {
+    driver: `<div class="car"><div class="cab"><img src="${face}" alt=""></div><div class="carbody"></div><b class="wh w1"></b><b class="wh w2"></b><span class="lamp"></span></div>`,
+    shipper: `<div class="bike"><div class="box">📦</div><img class="rider" src="${face}" alt=""><div class="frame"></div><b class="wh w1"></b><b class="wh w2"></b></div>`,
+    office: `<div class="desk"><img class="sitter" src="${face}" alt=""><div class="pc"><span></span><span></span><span></span></div><div class="table"></div><div class="mug">☕</div></div>`,
+    developer: `<div class="desk dev"><img class="sitter" src="${face}" alt=""><div class="pc"><span></span><span></span><span></span><span></span></div><div class="table"></div><div class="mug">☕</div></div>`,
+    worker: `<div class="factory"><div class="belt"><i>📦</i><i>📦</i><i>📦</i></div><b class="gear g1">⚙️</b><b class="gear g2">⚙️</b><img class="stand" src="${body}" alt=""></div>`,
+    teacher: `<div class="board"><p>Bài hôm nay: <span>Tiết kiệm từng đồng</span></p></div><img class="stand teach" src="${body}" alt="">`,
+    business: `<div class="stall"><div class="awning"></div><div class="goods">🍊🥬🍅🧺</div><b class="coin c1">🪙</b><b class="coin c2">🪙</b></div><img class="stand sell" src="${body}" alt="">`,
+    none: `<img class="stand seek" src="${body}" alt=""><div class="sign">Tìm việc</div>`
+  };
+  const moving = job === 'driver' || job === 'shipper' || job === 'none';
+  const earn = lastEarn; lastEarn = 0;
+  return `<section class="cityscene job-${job}${moving ? ' moving' : ''}" aria-label="Cảnh: ${esc(E.jobs[job].name)} ở thành phố">
+    <div class="cs-sky"></div><div class="cs-moon"></div>
+    <div class="cs-far"><div class="strip">${towers(1)}</div><div class="strip">${towers(1)}</div></div>
+    <div class="cs-near"><div class="strip">${towers(7)}</div><div class="strip">${towers(7)}</div></div>
+    <div class="cs-road"><div class="dash"></div></div>
+    <div class="cs-prop">${props[job]}</div>
+    ${earn ? `<div class="cs-earn ${earn < 0 ? 'neg' : ''}">${earn > 0 ? '+' : ''}${money(earn)}</div>` : ''}
+    <div class="cs-cap"><b>Chương 1 · Bỏ phố</b><span>${esc(E.jobs[job].name)} · đã làm ${day} ngày ở thành phố</span></div>
+  </section>`;
 }
 function homeModeToast(wasHome) {
   if (!wasHome && state.homeMode) toast('Tạm về ở với bố mẹ (nợ vượt 50 triệu, sinh hoạt giảm 50%).', 'warn');

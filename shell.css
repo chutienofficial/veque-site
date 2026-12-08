@@ -99,3 +99,82 @@ textarea{width:100%;font:inherit;padding:11px;border:1px solid #ccd2c1;border-ra
 .acct img{width:28px;height:28px;border-radius:50%;object-fit:cover;object-position:top;background:#f4ecd6}
 .acct span:only-child{padding:4px 0 4px 9px}
 @media(max-width:760px){.pro-grid{grid-template-columns:1fr}.portrait{height:220px}.portrait img{height:205px}.house{left:4%;transform:scale(.8)}.walker{height:110px}.wf{height:104px}.acct span{display:none}.acct span:only-child{display:inline}}
+
+/* ---- Chương 1 · Bỏ phố: cảnh thành phố ---- */
+.cityscene{position:relative;height:270px;margin-top:18px;border-radius:18px;overflow:hidden;border:1px solid var(--line);box-shadow:0 6px 18px #25391c18;background:#1d2b3a}
+.cs-sky{position:absolute;inset:0;background:linear-gradient(180deg,#f7b56d,#f6d29a 45%,#9cc6d9);animation:cityday 40s linear infinite}
+@keyframes cityday{0%,100%{filter:none}45%{filter:brightness(.9) hue-rotate(-10deg)}60%{filter:brightness(.42) saturate(1.3) hue-rotate(190deg)}85%{filter:brightness(.42) saturate(1.3) hue-rotate(190deg)}}
+.cs-moon{position:absolute;right:12%;top:16%;width:38px;height:38px;border-radius:50%;background:#fff6d8;box-shadow:0 0 30px 8px #ffe9a866;animation:moon 40s linear infinite}
+@keyframes moon{0%,45%,100%{opacity:0;transform:translateY(30px)}60%,85%{opacity:1;transform:none}}
+.cs-far,.cs-near{position:absolute;left:0;bottom:62px;display:flex;width:200%}
+.cs-far{height:150px;opacity:.55}.cs-near{height:118px}
+.strip{width:50%;height:100%;display:flex;align-items:flex-end;justify-content:space-between;padding:0 4px}
+.strip i{display:block;border-radius:3px 3px 0 0;background:#3c5068 repeating-linear-gradient(0deg,transparent 0 9px,#ffd98a 9px 13px) center/62% 100% no-repeat;background-blend-mode:normal}
+.cs-far .strip i{background-color:#6e8296;background-image:none}
+.cs-near .strip i{background-image:repeating-linear-gradient(90deg,transparent 0 5px,#2c3e52 5px 9px),repeating-linear-gradient(0deg,#2c3e52 0 8px,#ffdc8a 8px 12px)}
+.moving .cs-far{animation:scroll 60s linear infinite}.moving .cs-near{animation:scroll 22s linear infinite}
+.cityscene:not(.moving) .cs-far{animation:scroll 240s linear infinite}.cityscene:not(.moving) .cs-near{animation:scroll 120s linear infinite}
+@keyframes scroll{to{transform:translateX(-50%)}}
+.cs-road{position:absolute;left:0;right:0;bottom:0;height:62px;background:#3b3f45;border-top:6px solid #8b8f93}
+.cs-road .dash{position:absolute;left:0;top:26px;width:200%;height:5px;background:repeating-linear-gradient(90deg,#f1f1ea 0 34px,transparent 34px 70px)}
+.moving .cs-road .dash{animation:scroll 1.4s linear infinite}
+.cs-prop{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);width:320px;height:200px}
+.cs-cap{position:absolute;left:14px;top:12px;background:#fffef9e6;border-radius:12px;padding:8px 12px;font-size:13px;color:#263b2e}
+.cs-cap b{display:block;font-size:14px}
+.cs-earn{position:absolute;left:50%;top:40px;transform:translateX(-50%);font-weight:900;font-size:24px;color:#2f8f46;text-shadow:0 2px 0 #fff,0 0 12px #fff;animation:earn 2.2s ease-out forwards}
+.cs-earn.neg{color:#b2452b}
+@keyframes earn{from{opacity:0;transform:translate(-50%,30px) scale(.7)}20%{opacity:1;transform:translate(-50%,0) scale(1.1)}to{opacity:0;transform:translate(-50%,-50px)}}
+/* xe ô tô */
+.car{position:absolute;left:70px;bottom:0;width:180px;height:80px;animation:bump .35s ease-in-out infinite alternate}
+.carbody{position:absolute;left:0;right:0;bottom:14px;height:36px;background:#e0b23d;border-radius:12px 18px 8px 8px;box-shadow:inset 0 -6px #b98c22}
+.cab{position:absolute;left:34px;bottom:46px;width:96px;height:34px;background:#e0b23d;border-radius:18px 22px 0 0;overflow:hidden}
+.cab img{position:absolute;left:30px;top:-2px;width:40px;height:40px;object-fit:cover;object-position:top;background:#bfe0f0;border-radius:6px}
+.lamp{position:absolute;right:-60px;bottom:24px;width:70px;height:18px;background:linear-gradient(90deg,#fff7c8aa,transparent);clip-path:polygon(0 30%,100% 0,100% 100%,0 70%)}
+.wh{position:absolute;bottom:0;width:30px;height:30px;border-radius:50%;background:#222 radial-gradient(circle,#bbb 0 5px,#222 6px);border:3px dashed #555;animation:spin .5s linear infinite}
+.w1{left:20px}.w2{right:20px}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes bump{to{transform:translateY(-3px)}}
+/* xe máy giao hàng */
+.bike{position:absolute;left:90px;bottom:0;width:140px;height:120px;animation:bump .3s ease-in-out infinite alternate}
+.bike .frame{position:absolute;left:18px;bottom:16px;width:104px;height:22px;background:#c94a35;border-radius:12px 20px 6px 6px}
+.bike .rider{position:absolute;left:46px;bottom:36px;width:52px;height:60px;object-fit:cover;object-position:top}
+.bike .box{position:absolute;left:4px;bottom:36px;font-size:40px}
+.bike .wh{width:34px;height:34px}.bike .w1{left:6px}.bike .w2{right:6px}
+/* bàn làm việc */
+.desk{position:absolute;left:60px;bottom:0;width:200px;height:150px}
+.desk .table{position:absolute;left:0;right:0;bottom:0;height:56px;background:#8a5a3a;border-radius:6px 6px 0 0;box-shadow:inset 0 8px #a87048}
+.desk .sitter{position:absolute;left:96px;bottom:44px;width:76px;height:88px;object-fit:cover;object-position:top;animation:type .5s ease-in-out infinite alternate}
+.desk .pc{position:absolute;left:6px;bottom:56px;width:76px;height:52px;background:#1f2d3a;border:4px solid #444;border-radius:6px;padding:6px;display:flex;flex-direction:column;gap:5px}
+.desk .pc span{height:5px;border-radius:3px;background:#8fd0ff;animation:code 1.6s steps(6) infinite;transform-origin:left}
+.desk .pc span:nth-child(2){animation-delay:.3s;background:#9be06c}.desk .pc span:nth-child(3){animation-delay:.7s}.desk .pc span:nth-child(4){animation-delay:1s;background:#f2cf73}
+.desk.dev .pc{background:#121a22}
+.desk .mug{position:absolute;right:20px;bottom:56px;font-size:26px}
+@keyframes code{from{transform:scaleX(.1)}to{transform:scaleX(1)}}
+@keyframes type{to{transform:translateY(2px) rotate(1deg)}}
+/* nhà máy */
+.factory{position:absolute;inset:0}
+.belt{position:absolute;left:0;right:0;bottom:0;height:24px;background:repeating-linear-gradient(90deg,#555 0 10px,#6b6b6b 10px 20px);border-radius:12px;animation:belt .6s linear infinite}
+.belt i{position:absolute;bottom:20px;font-size:30px;font-style:normal;animation:carry 4.5s linear infinite}
+.belt i:nth-child(2){animation-delay:-1.5s}.belt i:nth-child(3){animation-delay:-3s}
+@keyframes belt{to{background-position:20px 0}}
+@keyframes carry{from{left:-10%}to{left:100%}}
+.gear{position:absolute;font-size:44px;animation:spin 3s linear infinite}.g1{right:10px;top:10px}.g2{right:54px;top:40px;font-size:30px;animation-direction:reverse}
+.stand{position:absolute;bottom:20px;height:150px;animation:bob .9s ease-in-out infinite alternate}
+.factory .stand{left:20px}
+/* giáo viên */
+.board{position:absolute;left:110px;bottom:60px;width:200px;height:110px;background:#2f4f3a;border:8px solid #8a5a3a;border-radius:6px;color:#f4f4ea;font:600 14px/1.5 'Comic Sans MS',cursive;padding:10px}
+.board span{display:inline-block;overflow:hidden;white-space:nowrap;width:0;vertical-align:bottom;animation:chalk 6s steps(19) infinite}
+@keyframes chalk{60%,100%{width:19ch}}
+.stand.teach{left:10px;bottom:0}
+/* kinh doanh */
+.stall{position:absolute;left:110px;bottom:0;width:200px;height:150px}
+.awning{height:40px;background:repeating-linear-gradient(90deg,#d9534f 0 25px,#fff 25px 50px);border-radius:6px 6px 14px 14px;animation:flutter 2s ease-in-out infinite alternate;transform-origin:top}
+@keyframes flutter{to{transform:skewX(-4deg)}}
+.goods{position:absolute;bottom:0;left:0;right:0;height:56px;background:#8a5a3a;font-size:28px;text-align:center;padding-top:6px;border-radius:6px 6px 0 0}
+.coin{position:absolute;top:50px;font-size:24px;animation:coin 2.4s ease-in infinite}.c1{left:40px}.c2{left:130px;animation-delay:1.2s}
+@keyframes coin{from{transform:translateY(-10px);opacity:0}30%{opacity:1}to{transform:translateY(60px);opacity:0}}
+.stand.sell{left:10px;bottom:0}
+/* đang tìm việc */
+.stand.seek{left:110px;bottom:0;animation:bob .45s ease-in-out infinite alternate}
+.sign{position:absolute;left:200px;bottom:120px;background:#fffef6;border:3px solid #8a5a3a;border-radius:6px;padding:4px 10px;font-weight:800;color:#8a3b2a;transform:rotate(-6deg)}
+@media(max-width:720px){.cityscene{height:230px}.cs-prop{transform:translateX(-50%) scale(.82);transform-origin:bottom center}.cs-cap{font-size:12px}}
