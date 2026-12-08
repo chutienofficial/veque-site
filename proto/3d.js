@@ -541,6 +541,53 @@ placeModel('jars.glb', { width: 1.0, x: 0.75, z: -4.5, rotY: -0.4 });
 placeModel('buffalo.glb', { width: 1.7, x: -3.6, z: 4.7, rotY: 0.9, id: 'buffalo', name: 'Con trâu' });
 placeModel('dog.glb', { width: 0.6, x: 0.9, z: 1.9, rotY: 0.5, id: 'dog', name: 'Chú chó' });
 [[2.5, 2.5, 0.3], [2.75, 2.65, 2.2], [3.5, 2.4, 4]].forEach(([x, z, r], i) => placeModel('chick.glb', { width: 0.22, x, z, rotY: r, id: 'chick' + i, name: 'Gà con' }));
+// ---------- Cổng nông trại chibi có bảng tên (ở lối vào hàng rào phía trước) ----------
+function farmName() {
+  const n = ((ME && ME.nick) || (state.profile && state.profile.nick) || 'Bạn').trim();
+  return n.toLowerCase() === 'bạn' ? 'Nông trại của bạn' : n + ' Farm';
+}
+const gate = (() => {
+  const g = new THREE.Group(); g.position.set(0.2, 0, 6); g.scale.setScalar(0.85); scene.add(g);
+  const wood = new THREE.MeshLambertMaterial({ color: 0xc98a4b }), woodDark = new THREE.MeshLambertMaterial({ color: 0x9a5f2e });
+  const roof = new THREE.MeshLambertMaterial({ color: 0xe0623f }), leaf = new THREE.MeshLambertMaterial({ color: 0x6cc04a }), flower = new THREE.MeshLambertMaterial({ color: 0xffd34d });
+  const add = (geo, m, x, y, z, sx = 1, sy = 1, sz = 1, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.rotation.z = rz; o.castShadow = o.receiveShadow = true; g.add(o); return o; };
+  const post = new THREE.CapsuleGeometry(0.13, 2.1, 6, 12), ball = new THREE.SphereGeometry(1, 16, 12);
+  [-1.4, 1.4].forEach(x => {
+    add(post, wood, x, 1.17, 0);
+    add(ball, woodDark, x, 2.42, 0, 0.18, 0.18, 0.18);           // núm đầu cột
+    add(new THREE.CylinderGeometry(0.26, 0.3, 0.16, 16), woodDark, x, 0.08, 0); // chân cột
+    add(ball, leaf, x + Math.sign(x) * 0.28, 0.2, 0.12, 0.26, 0.2, 0.24); // bụi hoa dưới chân
+    [[0.18, 0.32, 0.25], [0.38, 0.26, 0.05], [0.25, 0.3, -0.12]].forEach(([dx, y, dz]) => add(ball, flower, x + Math.sign(x) * dx, y, dz, 0.05, 0.05, 0.05));
+  });
+  // Mái ngói nhỏ cong trên cùng
+  const beam = add(new THREE.CapsuleGeometry(0.09, 2.9, 4, 10), woodDark, 0, 2.18, 0, 1, 1, 1, Math.PI / 2);
+  add(new THREE.BoxGeometry(3.4, 0.08, 0.6), roof, 0, 2.62, 0);
+  add(new THREE.CapsuleGeometry(0.05, 3.3, 4, 8), roof, 0, 2.68, 0.3, 1, 1, 1, Math.PI / 2);
+  // Bảng tên: vẽ chữ lên canvas
+  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 300;
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const board = add(new THREE.BoxGeometry(2.5, 0.72, 0.1), new THREE.MeshLambertMaterial({ color: 0xffffff, map: tex }), 0, 1.72, 0.06);
+  board.material = [wood, wood, wood, wood, board.material, wood]; // chỉ mặt trước có chữ
+  [-0.9, 0.9].forEach(x => add(new THREE.CylinderGeometry(0.015, 0.015, 0.36, 6), woodDark, x, 2.0, 0.06)); // dây treo
+  function paint(text) {
+    const c = cv.getContext('2d'), W = cv.width, H = cv.height, r = 60;
+    c.fillStyle = '#c98a4b'; c.fillRect(0, 0, W, H); // góc ngoài cùng màu khung gỗ
+    c.fillStyle = '#f6d9a2'; c.strokeStyle = '#8a5428'; c.lineWidth = 18;
+    c.beginPath(); c.roundRect(12, 12, W - 24, H - 24, r); c.fill(); c.stroke();
+    c.strokeStyle = '#e6bf7c'; c.lineWidth = 6; [90, 150, 210].forEach(y => { c.beginPath(); c.moveTo(40, y); c.lineTo(W - 40, y); c.stroke(); }); // vân gỗ
+    let size = 128; c.font = `800 ${size}px system-ui, "Segoe UI", sans-serif`;
+    while (c.measureText(text).width > W - 140 && size > 50) { size -= 6; c.font = `800 ${size}px system-ui, "Segoe UI", sans-serif`; }
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.lineWidth = 14; c.strokeStyle = '#fff6df'; c.strokeText(text, W / 2, H / 2 + 6);
+    c.fillStyle = '#6b3a17'; c.fillText(text, W / 2, H / 2 + 6);
+    c.font = '64px system-ui'; c.fillText('🌾', 72, H / 2); c.fillText('🌾', W - 72, H / 2);
+    tex.needsUpdate = true;
+  }
+  paint(farmName());
+  return { g, paint };
+})();
+window.__vequeGate = gate;
+
 // Cây chibi: một lần nạp, nhân bản cho từng chỗ; vẫn đung đưa theo gió
 function plantClones(file, width, spots, sway, id, name) {
   loadModel(file, width, m => {
