@@ -1,6 +1,6 @@
 'use strict';
 /* VỀ QUÊ — giao diện 0.2. Render DOM thuần, lưu localStorage (giữ key 0.1 để không mất save, migrate schema trong engine). */
-const E = VeQue, app = document.querySelector('#app'), KEY = 'veque.web.v01';
+const E = VeQue, app = document.querySelector('#app'), KEY = window.VQ_SAVE_KEY || 'veque.web.v01';
 let state = null, selected = 'mustard';
 
 // ---------- Tiện ích hiển thị ----------
@@ -87,6 +87,13 @@ function setup() {
   <section class="panel" id="preview" aria-live="polite"></section></div>`;
   const form = document.querySelector('#profile');
   document.querySelector('#job').value = 'driver';
+  // Điền sẵn từ hồ sơ tài khoản (nếu đã đăng nhập)
+  const acc = window.VQShell?.profile();
+  if (acc) {
+    const setv = (id, v) => { if (v) document.querySelector(id).value = v; };
+    setv('#nick', acc.nick); setv('#name', acc.fullName); setv('#home', acc.hometown);
+    if (acc.region && E.regions[acc.region]) document.querySelector('#region').value = acc.region;
+  }
   const read = () => { const p = Object.fromEntries(new FormData(form)); return { ...p, capital: Number(p.capital), area: Number(p.area), speed: Number(p.speed), dynamic: !!p.dynamic }; };
   function preview() {
     const p = read(), r = E.regions[p.region], q = E.plan(p), c = E.crops[r.crop];
