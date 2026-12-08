@@ -113,7 +113,7 @@ function setup() {
 
 // ---------- Khung chung ----------
 function topBar(title, sub) {
-  return `<section class="hero"><span class="tag" style="align-self:flex-start">${state.phase === 'city' ? 'CHƯƠNG 1 · BỎ PHỐ' : 'CHƯƠNG 2 · VỀ QUÊ'}</span><h1>${title}</h1><p>${sub}</p></section>
+  return `<section class="hero"><span class="tag" style="align-self:flex-start">${state.phase === 'city' ? 'CHƯƠNG 1 · BỎ PHỐ' : 'CHƯƠNG 2 · VỀ QUÊ'}</span><h1>${title}</h1><p>${sub}</p>${state.phase === 'city' ? '' : '<a class="play3d" href="proto/3d.html?play=1" onclick="try{save()}catch(e){}">🎮 Vào nông trại 3D</a>'}</section>
   <div class="stats"><div class="stat"><small>Tiền mặt</small><b class="${state.cash < 0 ? 'danger' : ''}">${money(state.cash)}</b>${state.debt > 0 ? `<small class="danger">Nợ: ${money(state.debt)}</small>` : ''}</div>
   <div class="stat"><small>Thời gian game</small><b id="clock">${clock()}</b></div>
   <div class="stat"><small>Điểm đến</small><b>${esc(state.profile.region)}</b></div></div>`;
