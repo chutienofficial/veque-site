@@ -19,7 +19,7 @@
     const key = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveBits']);
     return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations: 150000 }, key, 256));
   }
-  const defaultProfile = (nick, gender) => ({ nick: nick || 'Nông dân mới', fullName: '', gender: gender === 'f' ? 'f' : 'm', hometown: '', region: '', bio: '', createdAt: Date.now() });
+  const defaultProfile = (nick, gender) => ({ app: 'veque', nick: nick || 'Nông dân mới', fullName: '', gender: gender === 'f' ? 'f' : 'm', hometown: '', region: '', bio: '', createdAt: Date.now() });
 
   function check(email, pass) {
     if (!emailOk(email)) throw new Error('Email chưa đúng định dạng.');
@@ -67,7 +67,7 @@
   const remote = {
     async register(email, pass, nick, gender) {
       email = email.trim().toLowerCase(); check(email, pass);
-      const j = await sb('/signup', { method: 'POST', body: JSON.stringify({ email, password: pass, data: defaultProfile(nick, gender) }) });
+      const j = await sb('/signup?redirect_to=' + encodeURIComponent(location.origin + '/#/dang-nhap'), { method: 'POST', body: JSON.stringify({ email, password: pass, data: { ...defaultProfile(nick, gender), app: 'veque' } }) });
       if (!j.access_token) return { pendingConfirm: true };
       return start(fromSb(j));
     },
