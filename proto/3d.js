@@ -23,7 +23,7 @@ const CROP_COLOR = {
 const money = n => Math.round(n).toLocaleString('vi-VN') + ' đ';
 const $ = s => document.querySelector(s);
 const cellXZ = (gx, gy) => ({ x: gx + 0.5 - HALF, z: gy + 0.5 - HALF });
-const plotCell = i => ({ gx: 3 + (i % 3), gy: 6 + Math.floor(i / 3) });
+const plotCell = i => { const o = layout.plots[i]; return o ? { gx: o[0], gy: o[1] } : { gx: 3 + (i % 3), gy: 6 + Math.floor(i / 3) }; };
 
 // ---------- State & Save ----------
 function fresh() {
@@ -49,6 +49,17 @@ let state = (() => {
 E.sync(state);
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { } };
 let selected = 'mustard';
+// Quy hoạch (vị trí ô đất, cây, con vật do người chơi kéo thả) lưu riêng, không đụng save của engine
+const LAYOUT_KEY = KEY + '.layout';
+const layout = (() => { try { return JSON.parse(localStorage.getItem(LAYOUT_KEY)) || {}; } catch (e) { return {}; } })();
+layout.plots = layout.plots || {}; layout.objs = layout.objs || {};
+const saveLayout = () => { try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)); } catch (e) { } };
+const movables = []; // { id, obj, pick, kind: 'plot' | 'free', index, name }
+function addMovable(id, obj, name) {
+  const saved = layout.objs[id];
+  if (saved) obj.position.set(saved[0], obj.position.y, saved[1]);
+  movables.push({ id, obj, pick: obj, kind: 'free', name });
+}
 
 // ---------- Cài đặt chuyển động (DEV-3D-02) ----------
 const MOTION_KEY = 'veque.proto.3d.motion';
@@ -466,38 +477,40 @@ function loadModel(file, width, cb, byHeight = false) {
       .catch(onFail);
   });
 }
-function placeModel(file, { width, x, z, y = 0, rotY = 0, hide, onLoad }) {
+function placeModel(file, { width, x, z, y = 0, rotY = 0, hide, onLoad, id, name }) {
   loadModel(file, width, m => {
     m.position.set(x, y, z); m.rotation.y = rotY; scene.add(m);
+    if (id) addMovable(id, m, name);
     if (hide) hide.visible = false;
     if (onLoad) onLoad(m);
   });
 }
 placeModel('house.glb', { width: 4.4, x: -2, z: -3.55, hide: houseGroup });
 placeModel('coop.glb', { width: 2.1, x: 3, z: 1.05, hide: coopGroup });
-placeModel('haystack.glb', { width: 1.5, x: 1.8, z: 4.3, hide: hayGroup });
-placeModel('pomelo.glb', { width: 2.4, x: -5.3, z: -0.6, hide: pomeloGroup });
+placeModel('haystack.glb', { width: 1.5, x: 1.8, z: 4.3, hide: hayGroup, id: 'haystack', name: 'Đống rơm' });
+placeModel('pomelo.glb', { width: 2.4, x: -5.3, z: -0.6, hide: pomeloGroup, id: 'pomelo', name: 'Cây bưởi' });
 placeModel('well.glb', { width: 1.1, x: -5.0, z: -3.7, rotY: 0.6 });
 placeModel('jars.glb', { width: 1.0, x: 0.75, z: -4.5, rotY: -0.4 });
-placeModel('buffalo.glb', { width: 1.7, x: -3.6, z: 4.7, rotY: 0.9 });
-placeModel('dog.glb', { width: 0.6, x: 0.9, z: 1.9, rotY: 0.5 });
-[[2.5, 2.5, 0.3], [2.75, 2.65, 2.2], [3.5, 2.4, 4]].forEach(([x, z, r]) => placeModel('chick.glb', { width: 0.22, x, z, rotY: r }));
+placeModel('buffalo.glb', { width: 1.7, x: -3.6, z: 4.7, rotY: 0.9, id: 'buffalo', name: 'Con trâu' });
+placeModel('dog.glb', { width: 0.6, x: 0.9, z: 1.9, rotY: 0.5, id: 'dog', name: 'Chú chó' });
+[[2.5, 2.5, 0.3], [2.75, 2.65, 2.2], [3.5, 2.4, 4]].forEach(([x, z, r], i) => placeModel('chick.glb', { width: 0.22, x, z, rotY: r, id: 'chick' + i, name: 'Gà con' }));
 // Cây chibi: một lần nạp, nhân bản cho từng chỗ; vẫn đung đưa theo gió
-function plantClones(file, width, spots, sway) {
+function plantClones(file, width, spots, sway, id, name) {
   loadModel(file, width, m => {
     spots.forEach((sp, i) => {
       const c = i ? m.clone(true) : m;
       const s = sp.sc || 1; c.scale.setScalar(s);
-      c.position.set(sp.x, 0, sp.z); c.rotation.y = sp.rotY || i * 1.3;
-      const g = new THREE.Group(); g.add(c); scene.add(g);
+      c.rotation.y = sp.rotY || i * 1.3;
+      const g = new THREE.Group(); g.position.set(sp.x, 0, sp.z); g.add(c); scene.add(g);
+      addMovable(id + i, g, name);
       swayers.push({ g, amp: sway, speed: 1.2 + i * 0.1, phase: i * 1.9 });
       (sp.hide || []).forEach(h => { h.visible = false; const k = swayers.findIndex(w => w.g === h); if (k >= 0) swayers.splice(k, 1); });
     });
   });
 }
-plantClones('bamboo.glb', 1.5, codeBamboo.map(b => ({ x: b.x, z: b.z, hide: b.gs })), 0.03);
+plantClones('bamboo.glb', 1.5, codeBamboo.map(b => ({ x: b.x, z: b.z, hide: b.gs })), 0.03, 'bamboo', 'Khóm tre');
 // Chuối thay cho 2 cây tán tròn ở mép vườn, 2 cây còn lại giữ nguyên
-plantClones('banana.glb', 1.6, codeTrees.filter((t, i) => i % 2 === 1).map(t => ({ x: t.x, z: t.z, sc: t.sc, hide: [t.g] })), 0.02);
+plantClones('banana.glb', 1.6, codeTrees.filter((t, i) => i % 2 === 1).map(t => ({ x: t.x, z: t.z, sc: t.sc, hide: [t.g] })), 0.02, 'banana', 'Cây chuối');
 // Gà mái: giữ chuyển động cũ, thay thân hình khối bằng model
 let henModel = null;
 function dressHen(g) {
@@ -611,6 +624,9 @@ for (let i = 0; i < 12; i++) {
   scene.add(hb);
   plotHitboxes.push(hb);
 }
+
+codeTrees.forEach((t, i) => { if (i % 2 === 0) addMovable('tree' + i, t.g, 'Cây xanh'); });
+for (let i = 0; i < 12; i++) movables.push({ id: 'plot' + i, obj: plotGroups[i], pick: plotHitboxes[i], kind: 'plot', index: i, name: 'Ô đất ' + (i + 1) });
 
 const coopHitbox = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.8, 2.0), hitboxMat);
 coopHitbox.position.set(3, 0.9, 1);
@@ -996,10 +1012,115 @@ function raycastAt(clientX, clientY) {
   return null;
 }
 
+// ---------- Quy hoạch: nhấn giữ 0,45 giây lên ô đất, cây hoặc con vật rồi kéo tới chỗ mới ----------
+const HOLD_MS = 450;
+const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const groundHit = new THREE.Vector3();
+const BLOCKED = [[-4.4, 0.4, -5.4, -1.7], [1.9, 4.1, -0.1, 3.0], [2, 5, -5, -3]]; // nhà, chuồng gà, ao
+const inBlocked = (x, z, r = 0) => BLOCKED.some(([x1, x2, z1, z2]) => x + r > x1 && x - r < x2 && z + r > z1 && z - r < z2);
+const dragRing = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.52, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false }));
+dragRing.rotation.x = -Math.PI / 2; dragRing.visible = false; scene.add(dragRing);
+let holdTimer = null, drag = null, activePointers = 0;
+
+function pickMovable(clientX, clientY) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+  ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(ndc, camera);
+  const list = movables.filter(m => m.kind === 'free' && m.obj.visible);
+  const hits = raycaster.intersectObjects(list.map(m => m.pick), true);
+  for (const h of hits) {
+    for (let o = h.object; o; o = o.parent) { const m = list.find(x => x.pick === o); if (m) return m; }
+  }
+  // Ô đất: lấy đúng ô nằm dưới con trỏ trên mặt đất (hộp va chạm cao dễ bắt nhầm ô phía trước)
+  groundPlane.constant = -0.1;
+  const g = raycaster.ray.intersectPlane(groundPlane, groundHit);
+  groundPlane.constant = 0;
+  if (!g) return null;
+  const gx = Math.floor(g.x + HALF), gy = Math.floor(g.z + HALF);
+  return movables.find(m => m.kind === 'plot' && plotGroups[m.index].visible && plotCell(m.index).gx === gx && plotCell(m.index).gy === gy) || null;
+}
+function groundAt(clientX, clientY) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+  ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(ndc, camera);
+  return raycaster.ray.intersectPlane(groundPlane, groundHit);
+}
+// Chỗ hợp lệ cho ô đất: trong hàng rào, không trùng ô khác, không đè nhà/chuồng/ao
+function plotFree(i, gx, gy) {
+  if (gx < 0 || gy < 0 || gx >= GRID || gy >= GRID) return false;
+  const c = cellXZ(gx, gy);
+  if (inBlocked(c.x, c.z, 0.4)) return false;
+  for (let j = 0; j < 12; j++) { if (j === i || !plotGroups[j].visible) continue; const o = plotCell(j); if (o.gx === gx && o.gy === gy) return false; }
+  return true;
+}
+function startDrag(m) {
+  if (m.kind === 'plot' && farmer.job) { tip('Bác nông dân đang làm ở ô đất, chờ xong rồi dời nhé'); return; }
+  const o = m.obj.position;
+  drag = { m, ox: o.x, oz: o.z, oy: o.y, ok: true, gx: null, gy: null };
+  if (m.kind === 'plot') { const c = plotCell(m.index); drag.gx = c.gx; drag.gy = c.gy; }
+  controls.enabled = false;
+  hoverFrame.visible = false;
+  o.y = drag.oy + 0.25;
+  dragRing.position.set(o.x, 0.08, o.z); dragRing.visible = true; dragRing.material.color.set(0xffffff);
+  renderer.domElement.style.cursor = 'grabbing';
+  if (navigator.vibrate) try { navigator.vibrate(25); } catch (e) { }
+  tip('Đang dời ' + m.name.toLowerCase() + ': kéo tới chỗ mới rồi thả tay');
+}
+function moveDrag(clientX, clientY) {
+  const g = groundAt(clientX, clientY);
+  if (!g) return;
+  const m = drag.m, o = m.obj.position;
+  if (m.kind === 'plot') {
+    const gx = Math.floor(g.x + HALF), gy = Math.floor(g.z + HALF);
+    drag.ok = plotFree(m.index, gx, gy);
+    const c = cellXZ(THREE.MathUtils.clamp(gx, 0, GRID - 1), THREE.MathUtils.clamp(gy, 0, GRID - 1));
+    o.set(c.x, drag.oy + 0.25, c.z);
+    plotHitboxes[m.index].position.set(c.x, 0.32, c.z);
+    drag.gx = gx; drag.gy = gy;
+  } else {
+    const x = THREE.MathUtils.clamp(Math.round(g.x * 4) / 4, -5.6, 5.6), z = THREE.MathUtils.clamp(Math.round(g.z * 4) / 4, -5.6, 5.6);
+    drag.ok = !inBlocked(x, z, 0.2);
+    o.set(x, drag.oy + 0.25, z);
+  }
+  dragRing.position.set(o.x, 0.08, o.z);
+  dragRing.material.color.set(drag.ok ? 0x9be27a : 0xff6b5b);
+}
+function endDrag() {
+  const m = drag.m, o = m.obj.position;
+  if (!drag.ok) {
+    o.set(drag.ox, drag.oy, drag.oz);
+    if (m.kind === 'plot') plotHitboxes[m.index].position.set(drag.ox, 0.32, drag.oz);
+    tip('Chỗ đó không đặt được, đã trả về vị trí cũ');
+  } else {
+    o.y = drag.oy;
+    if (m.kind === 'plot') layout.plots[m.index] = [drag.gx, drag.gy];
+    else layout.objs[m.id] = [o.x, o.z];
+    saveLayout();
+    fx.emit(o.x, 0.15, o.z, 0x8a6a45, 14, 0.8, 1.2);
+    tip('Đã dời ' + m.name.toLowerCase() + ' sang chỗ mới');
+  }
+  dragRing.visible = false;
+  controls.enabled = true;
+  renderer.domElement.style.cursor = 'grab';
+  drag = null;
+}
+const cancelHold = () => { if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; } };
+
 renderer.domElement.addEventListener('pointerdown', e => {
+  activePointers++;
+  cancelHold();
+  if (activePointers > 1) { pointerDown = null; return; }
   pointerDown = { x: e.clientX, y: e.clientY, id: e.pointerId };
+  const m = pickMovable(e.clientX, e.clientY);
+  if (m) holdTimer = setTimeout(() => { holdTimer = null; if (pointerDown && pointerDown.id === e.pointerId) startDrag(m); }, HOLD_MS);
 });
+renderer.domElement.addEventListener('pointercancel', () => { activePointers = Math.max(0, activePointers - 1); cancelHold(); if (drag) { drag.ok = false; endDrag(); } pointerDown = null; });
+renderer.domElement.addEventListener('contextmenu', e => { if (drag || holdTimer) e.preventDefault(); });
 renderer.domElement.addEventListener('pointermove', e => {
+  if (drag) { moveDrag(e.clientX, e.clientY); return; }
+  if (holdTimer && pointerDown && Math.hypot(e.clientX - pointerDown.x, e.clientY - pointerDown.y) > 6) cancelHold();
   if (e.pointerType !== 'mouse') return;
   const hit = raycastAt(e.clientX, e.clientY);
   if (hit && hit.kind === 'plot') {
@@ -1014,6 +1135,9 @@ renderer.domElement.addEventListener('pointermove', e => {
   }
 });
 renderer.domElement.addEventListener('pointerup', e => {
+  activePointers = Math.max(0, activePointers - 1);
+  cancelHold();
+  if (drag) { endDrag(); pointerDown = null; return; }
   if (!pointerDown || pointerDown.id !== e.pointerId) return;
   const moved = Math.hypot(e.clientX - pointerDown.x, e.clientY - pointerDown.y);
   pointerDown = null;
@@ -1040,7 +1164,7 @@ $('#sell').onclick = () => {
   save(); redrawScene();
 };
 $('#skip').onclick = () => { state.gameMs += 6 * E.HOUR; save(); redrawScene(); tip('Đã tua 6 giờ game'); };
-$('#reset').onclick = () => { farmer.job = null; farmer.route = []; state = fresh(); save(); redrawScene(); tip('Đã làm lại nông trại thử'); };
+$('#reset').onclick = () => { layout.plots = {}; layout.objs = {}; saveLayout(); farmer.job = null; farmer.route = []; state = fresh(); save(); location.reload(); };
 
 // ---------- Cập nhật ngày đêm & hoạt ảnh ----------
 const colDaySky = new THREE.Color(0xa8d8f0);
@@ -1324,6 +1448,8 @@ window.__veque3d = {
   fps: 0,
   get farmer() { return { x: farmer.g.position.x, z: farmer.g.position.z, busy: !!farmer.job }; },
   state: () => state,
+  layout: () => layout,
+  objScreen: id => { const m = movables.find(x => x.id === id); if (!m) return null; const v = m.obj.position.clone().setY(0.3).project(camera); return { x: (v.x * 0.5 + 0.5) * window.innerWidth, y: (-v.y * 0.5 + 0.5) * window.innerHeight }; },
   plotScreen: i => {
     const { gx, gy } = plotCell(i);
     const pos = cellXZ(gx, gy);
@@ -1333,3 +1459,5 @@ window.__veque3d = {
 };
 
 startLoop();
+// Gợi ý một lần: cách dời chỗ quy hoạch
+try { if (!localStorage.getItem('veque.3d.hint.move')) { setTimeout(() => tip('Mẹo: nhấn giữ ô đất, cây hoặc con vật rồi kéo để quy hoạch lại'), 2500); localStorage.setItem('veque.3d.hint.move', '1'); } } catch (e) { }
