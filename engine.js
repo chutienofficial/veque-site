@@ -7,7 +7,7 @@
   else root.VeQue = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
-  const DAY = 86400000, HOUR = 3600000, VERSION = 2;
+  const DAY = 86400000, HOUR = 3600000, VERSION = 3, HOME_DEBT = 50000000, DEBT_REPAY_RATE = 0.3;
 
   // ---------- Dữ liệu (giả lập, chưa kiểm chứng thị trường) ----------
   const regions = {
@@ -84,32 +84,85 @@
     return { price, land, discount, total, short, saving, months: short === 0 ? 0 : saving > 0 ? short / saving : null, maxArea: Math.max(0, Math.floor((p.capital - (sum - discount)) / price)), valid: area >= 100 };
   }
   function create(p, now = Date.now()) {
-    return { version: VERSION, profile: { ...p }, cash: p.capital, phase: 'city', gameMs: 0, lastReal: now, speed: p.speed || 24, job: p.job, workRemainder: 0, workDays: 0, ledger: [], farm: null, seed: hash(p.nick, p.region, now), event: null, lastEvent: null, perks: {} };
+    return { version: VERSION, profile: { ...p }, cash: p.capital, phase: 'city', gameMs: 0, lastReal: now, speed: p.speed || 24, job: p.job, workRemainder: 0, workDays: 0, ledger: [], farm: null, seed: hash(p.nick, p.region, now), event: null, lastEvent: null, perks: {}, debt: 0, homeMode: false };
   }
   function migrate(s) { // nâng save cũ lên schema hiện tại; trả null nếu không hợp lệ
-    if (!s || typeof s !== 'object' || !s.profile) return null;
+    if (!s || typeof s !== 'object' || Array.isArray(s)) return null;
+    if (!s.profile || typeof s.profile !== 'object' || Array.isArray(s.profile)) return null;
+    if (!Object.hasOwn(regions, s.profile.region) || !Object.hasOwn(jobs, s.job)) return null;
+    if (typeof s.profile.nick !== 'string' || !s.profile.nick.trim()) return null;
+    if (!Number.isFinite(s.cash) || !Number.isFinite(s.gameMs) || s.gameMs < 0 || !Number.isFinite(s.lastReal)) return null;
+    if (!Number.isFinite(s.speed) || s.speed <= 0) return null;
+    if (!Number.isFinite(s.workDays) || s.workDays < 0) return null;
+    if (s.phase !== 'city' && s.phase !== 'farm') return null;
+    if (!Array.isArray(s.ledger)) return null;
+    if (s.phase === 'farm') {
+      const f = s.farm;
+      if (!f || typeof f !== 'object' || Array.isArray(f) || !Array.isArray(f.plots)) return null;
+      if (!f.inventory || typeof f.inventory !== 'object' || !f.seeds || typeof f.seeds !== 'object') return null;
+      if (!Number.isFinite(f.feed) || f.feed < 0 || !Number.isFinite(f.chickens) || f.chickens < 0 || !Number.isFinite(f.xp) || f.xp < 0) return null;
+      if (!f.plots.every(p => p === null || (p && typeof p === 'object' && Object.hasOwn(crops, p.crop) && (p.ready === null || Number.isFinite(p.ready))))) return null;
+    }
     if (s.version === 1) {
       s.version = 2; s.seed = hash(s.profile.nick, s.profile.region, s.lastReal); s.event = null; s.lastEvent = null; s.perks = {};
       s.profile.dynamic = false; // người chơi cũ giữ trải nghiệm 0.1 (giá cố định, không sự kiện)
     }
-    if (s.version !== VERSION || !regions[s.profile.region] || !jobs[s.job]) return null;
+    if (s.version === 2) {
+      s.version = 3; s.debt = 0; s.homeMode = false;
+    }
+    if (s.version !== VERSION) return null;
+    if (!Number.isFinite(s.seed) || !s.perks || typeof s.perks !== 'object' || Array.isArray(s.perks)) return null;
+    if (s.event !== null && !Object.hasOwn(events, s.event)) return null;
+    if (!Number.isInteger(s.debt) || s.debt < 0 || typeof s.homeMode !== 'boolean') return null;
     return s;
+  }
+  function syncHomeMode(s, logHome = true) {
+    if (!s.homeMode && s.debt > HOME_DEBT) {
+      s.homeMode = true;
+      if (logHome) entry(s, 'Tạm về ở với bố mẹ', 0);
+    } else if (s.homeMode && s.debt === 0) {
+      s.homeMode = false;
+    }
+  }
+  function borrowIfNegative(s, logBorrow = true) {
+    if (s.cash >= 0) return 0;
+    const borrowed = -s.cash;
+    s.debt += borrowed;
+    s.cash = 0;
+    if (logBorrow) entry(s, 'Vay người thân', borrowed);
+    syncHomeMode(s, true);
+    return borrowed;
+  }
+  function repayDaily(s, dailyNet, logRepay = true) {
+    if (s.debt <= 0 || dailyNet <= 0 || s.cash <= 0) return 0;
+    const repay = Math.min(s.debt, s.cash, Math.round(dailyNet * DEBT_REPAY_RATE));
+    if (repay <= 0) return 0;
+    s.cash -= repay;
+    s.debt -= repay;
+    if (logRepay) entry(s, 'Trả nợ người thân', -repay);
+    syncHomeMode(s, false);
+    return repay;
   }
   // Làm việc tối đa `days` ngày. Dừng sớm nếu có sự kiện cần chọn hoặc (opts.until) khi đủ vốn.
   function work(s, days, opts = {}) {
     if (s.phase !== 'city' || s.event || !Number.isFinite(days) || days <= 0) return 0;
-    const j = jobs[s.job]; let done = 0, total = 0;
+    const j = jobs[s.job]; let done = 0, total = 0, borrowedTotal = 0, repaidTotal = 0;
     for (let i = 0; i < days; i++) {
       const day = s.workDays % 30;
       const earned = day < 26 ? j.gross / 26 : 0, cost = day < 26 ? j.cost / 26 : 0;
-      const net = earned - cost - j.living / 30 + s.workRemainder;
+      const living = s.homeMode ? j.living * 0.5 : j.living;
+      const net = earned - cost - living / 30 + s.workRemainder;
       const integer = Math.trunc(net);
       s.workRemainder = net - integer; s.cash += integer; s.workDays++; s.gameMs += DAY; done++; total += integer;
+      repaidTotal += repayDaily(s, integer, false);
+      borrowedTotal += borrowIfNegative(s, false);
       if (s.workDays % 30 === 0) rollEvent(s);
       if (s.event) break;
-      if (opts.until && s.cash >= plan({ ...s.profile, capital: s.cash, job: s.job }, s.perks).total) break;
+      if (opts.until && s.cash >= plan({ ...s.profile, capital: s.cash, job: s.job }, s.perks).total + (s.debt || 0)) break;
     }
     if (done) entry(s, done === 1 ? 'Ngày ' + s.workDays + ' – thu nhập sau chi phí' : 'Làm việc ' + done + ' ngày (đến ngày ' + s.workDays + ')', total);
+    if (borrowedTotal > 0) entry(s, 'Vay người thân', borrowedTotal);
+    if (repaidTotal > 0) entry(s, 'Trả nợ người thân', -repaidTotal);
     return done;
   }
   function rollEvent(s) {
@@ -122,20 +175,47 @@
   function choose(s, idx) {
     const ev = events[s.event], c = ev?.choices[idx];
     if (!c) return false;
-    if (c.cash) { s.cash += c.cash; entry(s, ev.title + ': ' + c.label, c.cash); }
+    if (c.cash) {
+      s.cash += c.cash;
+      entry(s, ev.title + ': ' + c.label, c.cash);
+      borrowIfNegative(s, true);
+    }
     if (c.perk?.discount) s.perks.discount = Math.min(fixed.transaction, (s.perks.discount || 0) + c.perk.discount);
     if (c.perk?.farmXp) s.perks.farmXp = (s.perks.farmXp || 0) + c.perk.farmXp;
     s.lastEvent = s.event; s.event = null; return true;
   }
   function sync(s, now = Date.now()) {
     const elapsed = Math.max(0, now - s.lastReal);
-    if (s.phase === 'farm') s.gameMs += Math.min(elapsed, 7 * DAY) * s.speed;
+    if (s.phase === 'farm') {
+      const prevDay = dayOf(s);
+      s.gameMs += Math.min(elapsed, 7 * DAY) * s.speed;
+      if (dayOf(s) > prevDay) {
+        const f = s.farm;
+        if (f && f.dayNet) {
+          repayDaily(s, f.dayNet, true);
+          f.dayNet = 0;
+        }
+        borrowIfNegative(s, true);
+      }
+    }
     s.lastReal = now; return s;
+  }
+  function setSpeed(s, speed, now = Date.now()) {
+    const sp = Number(speed), t = Number(now);
+    if (!s || typeof s !== 'object' || !Number.isFinite(sp) || sp <= 0 || !Number.isFinite(t)) return false;
+    sync(s, t);
+    s.speed = sp;
+    if (s.profile && typeof s.profile === 'object') s.profile.speed = sp;
+    return true;
   }
   function buy(s) {
     if (s.phase !== 'city' || s.event) return false;
-    const p = plan({ ...s.profile, capital: s.cash, job: s.job }, s.perks);
-    if (!p.valid || s.cash < p.total) return false;
+    const p = plan({ ...s.profile, capital: s.cash, job: s.job }, s.perks), debt = s.debt || 0;
+    if (!p.valid || s.cash < p.total + debt) return false;
+    if (debt > 0) {
+      s.cash -= debt; s.debt = 0; s.homeMode = false;
+      entry(s, 'Trả hết nợ người thân trước khi về quê', -debt);
+    }
     const spend = p.total - fixed.reserve;
     s.cash -= spend; entry(s, 'Mua đất, xây nhà và đầu tư ban đầu', -spend);
     s.phase = 'farm';
@@ -169,7 +249,9 @@
     const f = s.farm;
     if (!f || !Object.hasOwn(f.inventory, k) || !f.inventory[k]) return false;
     const n = f.inventory[k], amount = n * priceOf(s, k);
-    f.inventory[k] = 0; s.cash += amount; entry(s, 'Bán ' + n + ' ' + (k === 'egg' ? 'trứng' : crops[k].name), amount); return true;
+    f.inventory[k] = 0; s.cash += amount;
+    if (s.debt > 0) f.dayNet = (f.dayNet || 0) + amount;
+    entry(s, 'Bán ' + n + ' ' + (k === 'egg' ? 'trứng' : crops[k].name), amount); return true;
   }
   function restock(s, k) {
     const f = s.farm; if (!f) return false;
@@ -192,6 +274,6 @@
     s.cash -= HEN_COST; f.chickens++; entry(s, 'Mua thêm 1 gà mái', -HEN_COST); return true;
   }
 
-  return { DAY, HOUR, VERSION, regions, jobs, crops, fixed, events, LEVELS, PLOT_CAP, PLOT_COST, HEN_CAP, HEN_COST, FEED_PACK, EGG_PRICE,
-    plan, create, migrate, work, choose, sync, buy, canGrow, plant, water, harvest, feed, eggs, priceOf, sell, restock, expand, buyHen, levelOf, levelInfo, hash };
+  return { DAY, HOUR, VERSION, HOME_DEBT, DEBT_REPAY_RATE, regions, jobs, crops, fixed, events, LEVELS, PLOT_CAP, PLOT_COST, HEN_CAP, HEN_COST, FEED_PACK, EGG_PRICE,
+    plan, create, migrate, work, choose, sync, setSpeed, buy, canGrow, plant, water, harvest, feed, eggs, priceOf, sell, restock, expand, buyHen, levelOf, levelInfo, hash };
 });

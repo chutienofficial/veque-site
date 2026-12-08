@@ -38,7 +38,19 @@ function act(ok, good, bad) { if (ok) { if (good) toast(good); } else if (bad) t
 
 // ---------- Lưu / tải ----------
 function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { console.warn(e); } }
-function load() { try { return E.migrate(JSON.parse(localStorage.getItem(KEY))); } catch (e) { return null; } }
+function load() {
+  let raw = null;
+  try { raw = localStorage.getItem(KEY); } catch (e) { return null; }
+  if (!raw) return null;
+  try {
+    const migrated = E.migrate(JSON.parse(raw));
+    if (migrated) return migrated;
+  } catch (e) { }
+  const backupKey = KEY + '.broken-' + Date.now();
+  try { localStorage.setItem(backupKey, raw); } catch (e) { }
+  toast('Save cũ bị hỏng hoặc không tương thích. Đã sao lưu bản gốc vào ' + backupKey + '.', 'warn');
+  return null;
+}
 
 // Giữ focus khi vẽ lại để người dùng bàn phím/trình đọc màn hình không bị mất vị trí.
 function focusKey() {
@@ -48,10 +60,11 @@ function focusKey() {
   return null;
 }
 function render() {
-  if (!state) { setup(); return; }
-  const key = focusKey();
-  E.sync(state); save();
+  if (!state) { setup(); syncSettingsUI(); return; }
+  const key = focusKey(), wasHome = state.homeMode;
+  E.sync(state); homeModeToast(wasHome); save();
   state.phase === 'city' ? city() : farm();
+  syncSettingsUI();
   if (key) document.querySelector(key)?.focus();
 }
 
@@ -94,7 +107,7 @@ function setup() {
 // ---------- Khung chung ----------
 function topBar(title, sub) {
   return `<section class="hero"><span class="tag" style="align-self:flex-start">${state.phase === 'city' ? 'CHƯƠNG 1 · TÍCH LŨY' : 'CHƯƠNG 2 · NÔNG TRẠI'}</span><h1>${title}</h1><p>${sub}</p></section>
-  <div class="stats"><div class="stat"><small>Tiền mặt</small><b class="${state.cash < 0 ? 'danger' : ''}">${money(state.cash)}</b></div>
+  <div class="stats"><div class="stat"><small>Tiền mặt</small><b class="${state.cash < 0 ? 'danger' : ''}">${money(state.cash)}</b>${state.debt > 0 ? `<small class="danger">Nợ: ${money(state.debt)}</small>` : ''}</div>
   <div class="stat"><small>Thời gian game</small><b id="clock">${clock()}</b></div>
   <div class="stat"><small>Điểm đến</small><b>${esc(state.profile.region)}</b></div></div>`;
 }
@@ -105,7 +118,10 @@ function ledger() {
 // ---------- Màn 2: thành phố ----------
 function city() {
   const p = E.plan({ ...state.profile, capital: state.cash, job: state.job }, state.perks), j = E.jobs[state.job], r = E.regions[state.profile.region];
-  const pct = Math.max(0, Math.min(100, state.cash / p.total * 100)), ev = state.event && E.events[state.event];
+  const debt = state.debt || 0, living = state.homeMode ? j.living * 0.5 : j.living, saving = j.gross - j.cost - living;
+  const totalNeed = p.total + debt, short = Math.max(0, totalNeed - state.cash);
+  const months = short === 0 ? 0 : saving > 0 ? short / saving : null;
+  const pct = Math.max(0, Math.min(100, state.cash / totalNeed * 100)), ev = state.event && E.events[state.event];
   const perks = [state.perks.discount ? `Giảm ${money(state.perks.discount)} phí giao dịch` : '', state.perks.farmXp ? `+${state.perks.farmXp} XP nông trại` : ''].filter(Boolean);
   app.innerHTML = topBar('Giấc mơ về quê', `Chào ${esc(state.profile.nick)}! Hãy chuẩn bị tài chính để xây dựng nông trại tại ${esc(state.profile.region)}.`) +
   (ev ? `<section class="panel event" role="alertdialog" aria-labelledby="evTitle" aria-describedby="evText"><span class="tag">Sự kiện cuối tháng ${state.workDays / 30}</span>
@@ -113,29 +129,35 @@ function city() {
     <div class="actions">${ev.choices.map((c, i) => `<button data-choose="${i}" class="${i ? 'secondary' : ''}">${esc(c.label)}${c.cash ? ` (${c.cash > 0 ? '+' : ''}${money(c.cash)})` : ''}</button>`).join('')}</div></section>` : '') +
   `<div class="layout"><section class="panel"><h2>💼 Những ngày bôn ba</h2>
   <label for="jobChange">Công việc</label><select id="jobChange" ${ev ? 'disabled' : ''}>${opts(E.jobs, (k, v) => v.name)}</select>
-  ${line('Thu nhập / tháng', money(j.gross))}${line('Chi phí nghề / tháng', money(j.cost))}${line('Sinh hoạt / tháng', money(j.living))}${line('Tích lũy / tháng', `<span class="${p.saving < 0 ? 'danger' : ''}">${money(p.saving)}</span>`)}
+  ${line('Thu nhập / tháng', money(j.gross))}${line('Chi phí nghề / tháng', money(j.cost))}${line('Sinh hoạt / tháng', state.homeMode ? `${money(living)} <small class="good">(50% · ở với bố mẹ)</small>` : money(living))}${line('Tích lũy / tháng', `<span class="${saving < 0 ? 'danger' : ''}">${money(saving)}</span>`)}
   <div class="actions"><button data-work="1" ${ev ? 'disabled' : ''}>Làm 1 ngày</button><button data-work="7" class="secondary" ${ev ? 'disabled' : ''}>Tua 1 tuần</button><button data-work="30" class="secondary" ${ev ? 'disabled' : ''}>Tua 1 tháng</button>
-  <button id="workUntil" class="gold" ${ev || p.short === 0 || p.saving <= 0 ? 'disabled' : ''}>Làm đến khi đủ vốn</button></div>
-  ${state.cash < 0 ? '<div class="notice danger">Số dư đang âm. Hãy đổi sang công việc có tích lũy dương; cơ chế nợ và phá sản mềm sẽ có ở bản sau.</div>' : ''}
+  <button id="workUntil" class="gold" ${ev || short === 0 || saving <= 0 ? 'disabled' : ''}>Làm đến khi đủ vốn</button></div>
+  ${state.homeMode ? `<div class="notice danger">🏠 <b>Tạm về ở với bố mẹ</b>: Nợ người thân ${money(debt)} (vượt 50 triệu), sinh hoạt giảm 50% đến khi trả hết nợ. Mỗi ngày có thu nhập ròng dương tự trích 30% trả nợ.</div>`
+    : debt > 0 ? `<div class="notice">🤝 Đang nợ người thân <b>${money(debt)}</b>. Mỗi ngày có thu nhập ròng dương sẽ tự trích 30% để trả nợ.</div>` : ''}
   <p class="muted">Mỗi tháng game có 30 ngày, 26 ngày làm việc. Các nút tua là thao tác chủ động; không tự kiếm tiền khi đóng trình duyệt. ${state.profile.dynamic ? '“Làm đến khi đủ vốn” sẽ dừng lại khi có sự kiện cần bạn quyết định.' : ''}</p>${ledger()}</section>
   <section class="panel"><span class="tag">${r.icon} ${esc(r.landmark)}</span><h2 style="margin-top:12px">Kế hoạch về quê</h2>
   <label for="areaChange">Diện tích mục tiêu (m²)</label><input id="areaChange" type="number" min="100" max="10000" value="${state.profile.area}">
   <button id="changeArea" class="secondary wide">Cập nhật diện tích</button>
-  ${line('Mua đất', money(p.land))}${line('Đầu tư cố định + dự phòng', money(p.total - p.land))}${p.discount ? line('Trong đó giảm phí giao dịch', '−' + money(p.discount)) : ''}${line('Tổng vốn', money(p.total))}${line('Còn thiếu', money(p.short))}
+  ${line('Mua đất', money(p.land))}${line('Đầu tư cố định + dự phòng', money(p.total - p.land))}${p.discount ? line('Trong đó giảm phí giao dịch', '−' + money(p.discount)) : ''}${debt > 0 ? line('Trả nợ người thân', money(debt)) : ''}${line('Tổng vốn cần', money(totalNeed))}${line('Còn thiếu', money(short))}
   <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct.toFixed(0)}" aria-label="Tiến độ tích lũy"><i style="width:${pct}%"></i></div><b>${pct.toFixed(1)}% mục tiêu</b>
-  ${line('Thời gian lao động còn lại', p.months === null ? 'Không đủ thu nhập' : p.months.toFixed(2) + ' tháng game')}
+  ${line('Thời gian lao động còn lại', months === null ? 'Không đủ thu nhập' : months.toFixed(2) + ' tháng game')}
   ${perks.length ? `<p class="muted">Hành trang: ${perks.map(esc).join(' · ')}</p>` : ''}
-  <button id="buy" class="wide gold" ${p.short || !p.valid || ev ? 'disabled' : ''}>Mua đất · Về quê 🏡</button>
+  <button id="buy" class="wide gold" ${short || !p.valid || ev ? 'disabled' : ''}>Mua đất · Về quê 🏡</button>
   <p class="muted">Quỹ dự phòng 30 triệu vẫn nằm trong tiền mặt sau giao dịch. Phiên bản này xây dựng tức thời.</p></section></div>`;
   const jc = document.querySelector('#jobChange'); jc.value = state.job;
   jc.onchange = () => { state.job = jc.value; toast('Đã đổi nghề: ' + E.jobs[jc.value].name); render(); };
-  document.querySelectorAll('[data-work]').forEach(b => b.onclick = () => { E.work(state, Number(b.dataset.work)); afterWork(); });
-  document.querySelector('#workUntil').onclick = () => { const d = E.work(state, 3650, { until: true }); toast('Đã làm việc ' + d + ' ngày.'); afterWork(); };
-  document.querySelectorAll('[data-choose]').forEach(b => b.onclick = () => { E.choose(state, Number(b.dataset.choose)); render(); document.querySelector('#workUntil')?.focus(); });
+  document.querySelectorAll('[data-work]').forEach(b => b.onclick = () => { const wasHome = state.homeMode; E.work(state, Number(b.dataset.work)); afterWork(wasHome); });
+  document.querySelector('#workUntil').onclick = () => { const wasHome = state.homeMode, d = E.work(state, 3650, { until: true }); toast('Đã làm việc ' + d + ' ngày.'); afterWork(wasHome); };
+  document.querySelectorAll('[data-choose]').forEach(b => b.onclick = () => { const wasHome = state.homeMode; E.choose(state, Number(b.dataset.choose)); homeModeToast(wasHome); render(); document.querySelector('#workUntil')?.focus(); });
   document.querySelector('#changeArea').onclick = () => { const el = document.querySelector('#areaChange'); if (el.reportValidity() && Number.isInteger(Number(el.value))) { state.profile.area = Number(el.value); toast('Đã cập nhật diện tích ' + el.value + ' m²'); render(); } };
   document.querySelector('#buy').onclick = () => { if (confirm('Xác nhận mua đất, xây dựng và chuyển sang nông trại?')) { if (act(E.buy(state), 'Chào mừng về quê! Nông trại đã sẵn sàng.', 'Chưa đủ điều kiện mua.')) window.scrollTo(0, 0); render(); } };
 }
-function afterWork() {
+function homeModeToast(wasHome) {
+  if (!wasHome && state.homeMode) toast('Tạm về ở với bố mẹ (nợ vượt 50 triệu, sinh hoạt giảm 50%).', 'warn');
+  else if (wasHome && !state.homeMode) toast('Đã trả hết nợ! Kết thúc chế độ ở với bố mẹ.');
+}
+function afterWork(wasHome) {
+  homeModeToast(wasHome);
   render();
   if (state.event) { toast('Có sự kiện mới cần bạn quyết định.', 'warn'); document.querySelector('[data-choose="0"]')?.focus(); }
 }
@@ -206,7 +228,135 @@ setInterval(() => {
 }, 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && state) render(); });
 
-document.querySelector('#reset').onclick = () => { if (confirm('Xóa tiến trình trên thiết bị này và chơi lại?')) { state = null; try { localStorage.removeItem(KEY); } catch (e) { } render(); } };
+// ---------- Cài đặt & sao lưu save (DEV-01) ----------
+const settingsBtn = document.querySelector('#settingsBtn');
+const settingsDialog = document.querySelector('#settingsDialog');
+const closeSettingsBtn = document.querySelector('#closeSettings');
+const doneSettingsBtn = document.querySelector('#doneSettings');
+const setSpeedEl = document.querySelector('#setSpeed');
+const setDynamicEl = document.querySelector('#setDynamic');
+const settingsNoStateNote = document.querySelector('#settingsNoStateNote');
+const exportSaveBtn = document.querySelector('#exportSave');
+const importBtn = document.querySelector('#importBtn');
+const importFileEl = document.querySelector('#importFile');
+const resetBtn = document.querySelector('#reset');
+
+function matchSpeedOption(selectEl, speed) {
+  const opt = [...selectEl.options].find(o => Math.abs(Number(o.value) - speed) < 1e-6);
+  if (opt) selectEl.value = opt.value;
+}
+function syncSettingsUI() {
+  const hasState = !!state;
+  setSpeedEl.disabled = !hasState;
+  setDynamicEl.disabled = !hasState;
+  exportSaveBtn.disabled = !hasState;
+  resetBtn.disabled = !hasState;
+  settingsNoStateNote.hidden = hasState;
+  if (hasState) {
+    matchSpeedOption(setSpeedEl, state.speed);
+    setDynamicEl.checked = !!state.profile.dynamic;
+  }
+}
+function openSettings() {
+  syncSettingsUI();
+  if (typeof settingsDialog.showModal === 'function') {
+    if (!settingsDialog.open) settingsDialog.showModal();
+  } else {
+    settingsDialog.setAttribute('open', '');
+  }
+  const firstFocus = state ? setSpeedEl : importBtn;
+  firstFocus.focus();
+}
+function closeSettings() {
+  if (typeof settingsDialog.close === 'function') {
+    if (settingsDialog.open) settingsDialog.close();
+  } else {
+    settingsDialog.removeAttribute('open');
+  }
+  settingsBtn.focus();
+}
+
+settingsBtn.onclick = openSettings;
+closeSettingsBtn.onclick = closeSettings;
+doneSettingsBtn.onclick = closeSettings;
+settingsDialog.addEventListener('cancel', ev => { ev.preventDefault(); closeSettings(); });
+settingsDialog.addEventListener('click', ev => { if (ev.target === settingsDialog) closeSettings(); });
+settingsDialog.addEventListener('keydown', ev => {
+  if (ev.key === 'Escape') { ev.preventDefault(); closeSettings(); return; }
+  if (ev.key !== 'Tab') return;
+  const focusables = [...settingsDialog.querySelectorAll('button:not([disabled]), select:not([disabled]), input:not([disabled]):not([hidden])')].filter(el => el.getClientRects().length > 0);
+  if (!focusables.length) return;
+  const first = focusables[0], last = focusables[focusables.length - 1];
+  if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); }
+  else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); }
+});
+
+setSpeedEl.onchange = () => {
+  if (!state) return;
+  if (E.setSpeed(state, Number(setSpeedEl.value))) {
+    save();
+    toast('Đã đổi tốc độ: ' + speedLabel(state.speed));
+    render();
+  }
+};
+setDynamicEl.onchange = () => {
+  if (!state) return;
+  state.profile.dynamic = setDynamicEl.checked;
+  save();
+  toast(state.profile.dynamic ? 'Đã bật Đời sống động.' : 'Đã tắt Đời sống động.');
+  render();
+};
+exportSaveBtn.onclick = () => {
+  if (!state) { toast('Chưa có dữ liệu chơi để xuất.', 'warn'); return; }
+  E.sync(state); save();
+  const d = new Date();
+  const dayStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const filename = `veque-save-${dayStr}.json`;
+  const blob = new Blob([JSON.stringify(state)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  toast('Đã xuất save: ' + filename);
+};
+importBtn.onclick = () => importFileEl.click();
+importFileEl.onchange = async () => {
+  const file = importFileEl.files?.[0];
+  importFileEl.value = '';
+  if (!file) return;
+  if (file.size > 5 * 1024 * 1024) {
+    toast('File save quá lớn hoặc không hợp lệ.', 'warn');
+    return;
+  }
+  try {
+    const text = await file.text();
+    const parsed = JSON.parse(text);
+    const migrated = E.migrate(parsed);
+    if (!migrated) {
+      toast('File save không hợp lệ. Tiến trình hiện tại được giữ nguyên.', 'warn');
+      return;
+    }
+    state = migrated;
+    E.sync(state);
+    save();
+    toast('Đã nhập save thành công.');
+    closeSettings();
+    render();
+  } catch (e) {
+    toast('Không đọc được file JSON. Tiến trình hiện tại được giữ nguyên.', 'warn');
+  }
+};
+resetBtn.onclick = () => {
+  if (!state) return;
+  if (confirm('Xóa tiến trình trên thiết bị này và chơi lại?')) {
+    state = null;
+    try { localStorage.removeItem(KEY); } catch (e) { }
+    closeSettings();
+    toast('Đã xóa tiến trình. Bắt đầu hành trình mới.');
+    render();
+  }
+};
 window.addEventListener('beforeunload', () => { if (state) { E.sync(state); save(); } });
 state = load(); if (state) E.sync(state);
 render();

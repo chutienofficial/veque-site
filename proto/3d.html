@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Về Quê – Bản dựng thử 3D</title>
+<style>
+  html,body{margin:0;height:100%;background:#a9d3e8;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;overflow:hidden;touch-action:none}
+  #game{position:fixed;inset:0}
+  canvas{display:block}
+  .hud{position:fixed;left:12px;right:12px;top:12px;display:flex;gap:8px;flex-wrap:wrap;pointer-events:none;z-index:2}
+  .chip{pointer-events:auto;background:#fffef9ee;border:1px solid #dedfd0;border-radius:12px;padding:8px 12px;font-size:14px;color:#263b2e;box-shadow:0 3px 10px #0002}
+  .chip b{font-variant-numeric:tabular-nums}
+  .bar{position:fixed;left:12px;right:12px;bottom:12px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center;z-index:2}
+  button,select{font:inherit;font-weight:700;border:0;border-radius:10px;padding:10px 14px;background:#305d3e;color:#fff;cursor:pointer;box-shadow:0 3px 10px #0003}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  select{background:#fffef9;color:#263b2e}
+  button.secondary{background:#e8ecdf;color:#31553b}
+  button:focus-visible,select:focus-visible{outline:3px solid #e5ad50;outline-offset:2px}
+  .tip{position:fixed;left:50%;top:64px;transform:translateX(-50%);background:#244d35;color:#fff;padding:8px 14px;border-radius:10px;font-size:13px;z-index:3;opacity:0;transition:opacity .2s;pointer-events:none}
+  .tip.show{opacity:1}
+  .note{position:fixed;right:12px;top:64px;max-width:270px;font-size:12px;color:#3a4a3e;background:#fffef9cc;border-radius:10px;padding:8px 10px;z-index:2}
+  .labels{position:fixed;inset:0;pointer-events:none;z-index:1}
+  .lbl{position:absolute;transform:translate(-50%,-100%);font-size:12px;white-space:nowrap}
+  .lbl .pb{width:54px;height:7px;background:#263b2ecc;border-radius:4px;overflow:hidden;border:1px solid #fff8}
+  .lbl .pb i{display:block;height:100%;background:#9be06c}
+  .lbl .ripe{font-size:30px;animation:bob 1.2s ease-in-out infinite;filter:drop-shadow(0 2px 2px #0005)}
+  @keyframes bob{50%{transform:translateY(-6px)}}
+  .plotlist{position:fixed;left:-9999px}
+  @media(max-width:600px){.note{display:none}}
+  @media(prefers-reduced-motion:reduce){.lbl .ripe{animation:none}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div class="labels" id="labels" aria-hidden="true"></div>
+<div class="hud">
+  <div class="chip">💰 <b id="cash"></b></div>
+  <div class="chip">🕒 <b id="clock"></b></div>
+  <div class="chip">⭐ <b id="level"></b></div>
+</div>
+<div class="tip" id="tip" role="status" aria-live="polite"></div>
+<div class="note">Bản dựng thử 3D (Three.js). Mô hình low-poly dựng bằng code, sẽ thay bằng model glTF. Kéo để xoay, kéo hai ngón hoặc chuột phải để di chuyển, cuộn hoặc chụm để phóng to. Ngày đêm chạy theo giờ game. Save riêng, không đụng bản chơi chính.</div>
+<nav class="plotlist" id="plotlist" aria-label="Các ô đất (dùng bàn phím)"></nav>
+<div class="bar">
+  <select id="seed" aria-label="Hạt giống"></select>
+  <button id="feed">🐔 Cho gà ăn</button>
+  <button id="eggs">🥚 Lấy trứng</button>
+  <button id="sell">🧺 Bán hết</button>
+  <button id="skip" class="secondary">⏩ Tua 6 giờ</button>
+  <button id="reset" class="secondary">↺ Làm lại</button>
+</div>
+<script src="../engine.js"></script>
+<script type="module" src="3d.js"></script>
+</body>
+</html>

@@ -12,5 +12,17 @@
 .plot.ready{border-color:#f2cf73;box-shadow:inset 0 0 0 2px #79583e,0 0 0 3px #f2cf7388}
 .notice.danger{background:#f8dfd6}
 .stat b#clock{font-variant-numeric:tabular-nums}
-@media(max-width:720px){.actions button{flex:1 1 140px}.plots{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:720px){.actions button{flex:1 1 140px}.plots{grid-template-columns:repeat(2,1fr)}header .ghost{padding:8px 10px;font-size:12px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ---- 0.3 DEV-01: panel cài đặt và sao lưu ---- */
+header .ghost{white-space:nowrap}
+.dialog{border:1px solid var(--line);border-radius:16px;padding:0;width:min(460px,calc(100vw - 24px));max-width:calc(100vw - 24px);background:#fffef9;color:#263b2e;box-shadow:0 16px 40px #0004}
+.dialog::backdrop{background:#12241988;backdrop-filter:blur(2px)}
+.dialog-box{padding:20px}
+.dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+.dialog-head h2{margin:0}
+.icon-btn{padding:6px 10px;line-height:1;font-size:15px}
+.sep{border:0;border-top:1px solid var(--line);margin:16px 0}
+.dialog-foot{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.danger-btn{background:#a4412d;color:#fff}
