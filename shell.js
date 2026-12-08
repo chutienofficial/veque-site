@@ -165,7 +165,10 @@
     const game = h === 'choi';
     document.body.classList.toggle('shell-on', !game);
     drawChip();
-    if (game) { document.title = 'Về Quê – Nông trại bình yên'; return; }
+    if (game) {
+      if (!/[?&]classic=1/.test(location.search) && saveSummary()?.phase === 'farm') { location.href = 'proto/3d.html?play=1'; return; }
+      document.title = 'Về Quê – Nông trại bình yên'; return;
+    }
     if (h === 'dang-ky') authView('reg');
     else if (h === 'dang-nhap') authView('login');
     else if (h === 'ho-so') profileView();

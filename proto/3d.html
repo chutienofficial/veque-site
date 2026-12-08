@@ -27,6 +27,10 @@
   .lbl .ripe{font-size:30px;animation:bob 1.2s ease-in-out infinite;filter:drop-shadow(0 2px 2px #0005)}
   @keyframes bob{50%{transform:translateY(-6px)}}
   .plotlist{position:fixed;left:-9999px}
+  .chip.me{display:flex;align-items:center;gap:6px;padding:4px 12px 4px 4px;text-decoration:none;font-weight:700}
+  .chip.me img{width:30px;height:30px;border-radius:50%;object-fit:cover;object-position:top;background:#f4ecd6}
+  a.chip{text-decoration:none;color:#263b2e;font-weight:700}
+  .play .note,.play #skip,.play #reset{display:none}
   @media(max-width:600px){.note{display:none}}
   @media(prefers-reduced-motion:reduce){.lbl .ripe{animation:none}}
 </style>
@@ -51,6 +55,18 @@
   <button id="reset" class="secondary">↺ Làm lại</button>
 </div>
 <script src="../engine.js"></script>
+<script src="../config.js"></script>
+<script src="../auth.js"></script>
+<script>
+  // Chế độ chơi thật: ẩn nút thử nghiệm, thêm lối về hồ sơ và bảng quản lý
+  if (/[?&]play=1/.test(location.search)) {
+    document.documentElement.classList.add('play');
+    const s = VQAuth.session(), g = s?.profile?.gender === 'f' ? 'f' : 'm';
+    const hud = document.querySelector('.hud');
+    hud.insertAdjacentHTML('afterbegin', `<a class="chip me" href="../#/${s ? 'ho-so' : ''}"><img src="../assets/ui/face-${g}.webp" alt="">${s ? s.profile.nick.replace(/[<>&]/g, '') : 'Khách'}</a>`);
+    hud.insertAdjacentHTML('beforeend', '<a class="chip" href="../?classic=1#/choi">📋 Quản lý: mua giống, gà, mở rộng</a>');
+  }
+</script>
 <script type="module" src="3d.js"></script>
 </body>
 </html>

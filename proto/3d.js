@@ -2,7 +2,10 @@ import * as THREE from '../vendor/three-0.187.0.bundle.min.js';
 import { OrbitControls, mergeGeometries, GLTFLoader } from '../vendor/three-0.187.0.bundle.min.js';
 
 const E = window.VeQue;
-const KEY = 'veque.proto.3d.v2';
+// Chơi thật (?play=1): dùng save của tài khoản / khách ở game chính; không thì là bản thử riêng
+const PLAY = /[?&]play=1/.test(location.search) && !!window.VQAuth;
+const KEY = PLAY ? window.VQAuth.saveKey() : 'veque.proto.3d.v2';
+const ME = PLAY ? (window.VQAuth.session()?.profile || null) : null;
 const GRID = 12;
 const HALF = GRID / 2;
 const CROP_COLOR = {
@@ -36,8 +39,10 @@ function fresh() {
 let state = (() => {
   try {
     const loaded = E.migrate(JSON.parse(localStorage.getItem(KEY)));
+    if (PLAY && !(loaded && loaded.phase === 'farm')) { location.replace('../#/choi'); throw new Error('chưa có nông trại'); }
     return loaded && loaded.phase === 'farm' ? loaded : fresh();
   } catch (e) {
+    if (PLAY) throw e;
     return fresh();
   }
 })();
@@ -787,7 +792,8 @@ function rigFarmer(file, height, onReady) {
     onReady(m, mixer, walk);
   }, true);
 }
-rigFarmer('farmer-m-walk.glb', 1.12, (m, mixer, walk) => {
+const PLAYER_F = ME?.gender === 'f';
+rigFarmer(PLAYER_F ? 'farmer-f-walk.glb' : 'farmer-m-walk.glb', PLAYER_F ? 1.05 : 1.12, (m, mixer, walk) => {
   farmer.body.visible = false;
   farmer.g.add(m);
   // Bình tưới chuyển sang tay phải của model
@@ -796,7 +802,7 @@ rigFarmer('farmer-m-walk.glb', 1.12, (m, mixer, walk) => {
 });
 // Bà nông dân: đi dạo quanh hiên nhà, giếng và cây bưởi
 const wife = { route: [[-0.4, -1.8], [-4.7, -1.7], [-4.7, -2.9], [-4.7, -1.0], [-2.4, -1.2]], i: 0, wait: 0, g: null, walk: null };
-rigFarmer('farmer-f-walk.glb', 1.05, (m, mixer, walk) => {
+rigFarmer(PLAYER_F ? 'farmer-m-walk.glb' : 'farmer-f-walk.glb', PLAYER_F ? 1.12 : 1.05, (m, mixer, walk) => {
   m.position.set(-0.4, 0, -1.8); scene.add(m); wife.g = m; wife.walk = walk;
 });
 function animateWife(dt) {

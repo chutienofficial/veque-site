@@ -171,6 +171,8 @@ function afterWork(wasHome) {
 
 // ---------- Màn 3: nông trại ----------
 function farm() {
+  // Nông trại hiển thị bằng cảnh 3D; bảng quản lý dạng chữ chỉ mở khi có ?classic=1
+  if (location.hash.startsWith('#/choi') && !/[?&]classic=1/.test(location.search)) { save(); location.replace('proto/3d.html?play=1'); return; }
   const f = state.farm, r = E.regions[state.profile.region], lv = E.levelInfo(f.xp);
   const cap = E.PLOT_CAP[lv.level - 1], henCap = E.HEN_CAP[lv.level - 1];
   const growable = Object.entries(E.crops).filter(([k, c]) => !c.region || c.region === state.profile.region);
