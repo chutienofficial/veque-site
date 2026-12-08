@@ -89,7 +89,50 @@ function hud() {
   sel.innerHTML = Object.entries(E.crops).filter(([k]) => E.canGrow(state, k)).map(([k, c]) => `<option value="${k}">${c.icon} ${c.name} · ${f.seeds[k] || 0} hạt</option>`).join('');
   if (!E.canGrow(state, selected)) selected = 'mustard';
   sel.value = selected;
+  const c = E.crops[selected];
+  $('#catIcon').src = CROP_ICON(selected);
+  $('#catLabel').textContent = c.name + ' · ' + (f.seeds[selected] || 0) + ' hạt';
+  if (!$('#catalog').hidden) renderCatalog();
 }
+let catKey = '';
+
+// ---------- Danh mục cây trồng (ảnh chibi C7-01) ----------
+const CROP_ICON = k => new URL('../assets/ui/crops/' + k + '.webp', import.meta.url).href;
+function renderCatalog(force) {
+  const f = state.farm, lv = E.levelOf(f.xp), region = state.profile.region;
+  // chỉ vẽ lại khi có gì đổi (hud() chạy liên tục, vẽ lại mỗi lần sẽ làm nút bị thay giữa lúc bấm)
+  const key = [selected, lv, region, JSON.stringify(f.seeds), Object.values(E.crops).map(c => state.cash >= c.seed * 10 ? 1 : 0).join(''), Object.keys(E.crops).map(k => E.priceOf(state, k)).join()].join('|');
+  if (!force && key === catKey) return;
+  catKey = key;
+  $('#catCards').innerHTML = Object.entries(E.crops).map(([k, c]) => {
+    const ok = E.canGrow(state, k);
+    const why = ok ? '' : c.region && c.region !== region ? 'Chỉ trồng ở ' + c.region : 'Mở ở cấp ' + c.level + ' (bạn cấp ' + lv + ')';
+    const days = c.hours / 24, price = E.priceOf ? E.priceOf(state, k) : c.sell;
+    return `<div class="card${k === selected ? ' sel' : ''}${ok ? '' : ' lock'}">
+      <img class="pic" src="${CROP_ICON(k)}" alt="">
+      <h3>${c.name}</h3>
+      <span class="tag${c.region ? ' sp' : ''}">${c.region ? 'Đặc sản ' + c.region : 'Trồng mọi vùng'}</span>
+      <dl><dt>Thời gian lớn</dt><dd>${Number.isInteger(days) ? days : days.toFixed(1)} ngày game</dd>
+      <dt>Giá hạt</dt><dd>${money(c.seed)}</dd><dt>Giá bán</dt><dd>${money(price)}</dd>
+      <dt>Lãi mỗi ô</dt><dd>${money(price - c.seed)}</dd><dt>Kinh nghiệm</dt><dd>+${c.xp} XP</dd>
+      <dt>Hạt đang có</dt><dd>${f.seeds[k] || 0}</dd></dl>
+      ${why ? `<div class="why">🔒 ${why}</div>` : ''}
+      <div class="acts"><button data-pick="${k}"${ok ? '' : ' disabled'}>${k === selected ? '✓ Đang chọn' : 'Chọn gieo'}</button>
+      <button class="buy" data-buy="${k}"${ok && state.cash >= c.seed * 10 ? '' : ' disabled'}>Mua 10 hạt<br><small>${money(c.seed * 10)}</small></button></div>
+    </div>`;
+  }).join('');
+}
+function openCatalog() { renderCatalog(true); $('#catalog').hidden = false; $('#catClose').focus(); }
+function closeCatalog() { $('#catalog').hidden = true; $('#catBtn').focus(); }
+$('#catBtn').onclick = openCatalog;
+$('#catClose').onclick = closeCatalog;
+$('#catalog').addEventListener('click', e => {
+  if (e.target.id === 'catalog') return closeCatalog();
+  const pick = e.target.closest('[data-pick]'), buy = e.target.closest('[data-buy]');
+  if (pick) { selected = pick.dataset.pick; hud(); tip('Đã chọn ' + E.crops[selected].name + ': chạm ô đất trống để gieo'); closeCatalog(); }
+  if (buy) { const k = buy.dataset.buy; E.sync(state); if (E.restock(state, k)) { save(); tip('Đã mua 10 hạt ' + E.crops[k].name); } else tip('Không đủ tiền hoặc chưa mở khoá'); hud(); }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#catalog').hidden) closeCatalog(); });
 
 // ---------- Three.js Scene & Renderer ----------
 const container = $('#game');
@@ -584,22 +627,34 @@ eggGroup.visible = false;
 scene.add(eggGroup);
 
 // ---------- Ô đất 3x4, cây trồng 4 trạng thái & Hitbox Raycaster ----------
+// Luống đất chibi: khung gỗ bo góc + mặt đất tơi nhô lên thành 3 luống tròn
+function roundedRect(w, d, r) {
+  const sh = new THREE.Shape(), x = -w / 2, y = -d / 2;
+  sh.moveTo(x + r, y); sh.lineTo(x + w - r, y); sh.quadraticCurveTo(x + w, y, x + w, y + r); sh.lineTo(x + w, y + d - r);
+  sh.quadraticCurveTo(x + w, y + d, x + w - r, y + d); sh.lineTo(x + r, y + d); sh.quadraticCurveTo(x, y + d, x, y + d - r);
+  sh.lineTo(x, y + r); sh.quadraticCurveTo(x, y, x + r, y); return sh;
+}
+function bedGeo(w, d, r, h) {
+  const g = new THREE.ExtrudeGeometry(roundedRect(w, d, r), { depth: h, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 3, curveSegments: 6 });
+  g.rotateX(-Math.PI / 2); return g;
+}
 const sharedPlotGeos = {
-  soil: new THREE.BoxGeometry(0.92, 0.14, 0.92),
-  furrow: new THREE.BoxGeometry(0.76, 0.04, 0.08),
-  seed: new THREE.DodecahedronGeometry(0.05, 0),
-  sprout: new THREE.ConeGeometry(0.09, 0.24, 5),
-  bushLow: new THREE.DodecahedronGeometry(0.18, 0),
-  bushHigh: new THREE.DodecahedronGeometry(0.24, 0),
-  fruit: new THREE.IcosahedronGeometry(0.085, 0),
+  rim: bedGeo(0.88, 0.88, 0.16, 0.1),
+  soil: bedGeo(0.78, 0.78, 0.12, 0.12),
+  grassBed: bedGeo(0.84, 0.84, 0.16, 0.05),
+  furrow: new THREE.CapsuleGeometry(0.075, 0.56, 4, 10).rotateZ(Math.PI / 2),
+  pond: new THREE.CylinderGeometry(0.34, 0.34, 0.02, 24),
+  seed: new THREE.SphereGeometry(0.03, 8, 6),
   frame: new THREE.EdgesGeometry(new THREE.BoxGeometry(0.96, 0.12, 0.96)),
   hitbox: new THREE.BoxGeometry(0.95, 0.65, 0.95)
 };
 const plotMats = {
-  dry: mat(0x7a4a2e),
-  wet: mat(0x5a3520),
-  furrowDry: mat(0x7e583a),
-  furrowWet: mat(0x543725),
+  rim: new THREE.MeshLambertMaterial({ color: 0xd8a45e }),
+  dry: new THREE.MeshLambertMaterial({ color: 0x9a6238 }),
+  wet: new THREE.MeshLambertMaterial({ color: 0x6b3f22 }),
+  furrowDry: new THREE.MeshLambertMaterial({ color: 0xa8703f }),
+  furrowWet: new THREE.MeshLambertMaterial({ color: 0x5e3720 }),
+  grassBed: new THREE.MeshLambertMaterial({ color: 0x9ccc5a }),
   unplowed: mat(0x8bb65f),
   seed: mat(0x3a2617),
   leaf1: mat(0x6fbf4a),
@@ -641,32 +696,64 @@ const hoverFrame = new THREE.LineSegments(sharedPlotGeos.frame, plotMats.hoverLi
 hoverFrame.visible = false;
 scene.add(hoverFrame);
 
+// ---------- Cây trồng kiểu chibi: khối tròn mềm, bóng mượt, 9 loại ----------
+const smat = (color, opts = {}) => new THREE.MeshLambertMaterial({ color, ...opts }); // bóng mượt (không flat)
+const sph = new THREE.SphereGeometry(1, 16, 12);
 const plantGeos = {
-  head: new THREE.DodecahedronGeometry(0.13, 0),
-  leaf: new THREE.ConeGeometry(0.05, 0.26, 4),
-  stake: new THREE.CylinderGeometry(0.015, 0.015, 0.5, 4),
-  teaBush: new THREE.DodecahedronGeometry(0.15, 1),
-  root: new THREE.ConeGeometry(0.05, 0.14, 5)
+  ball: sph,
+  cone: new THREE.ConeGeometry(1, 1, 14),
+  stem: new THREE.CylinderGeometry(1, 1, 1, 8),
+  capsule: new THREE.CapsuleGeometry(1, 1, 6, 12),
+  pad: new THREE.CylinderGeometry(1, 1, 1, 20)
 };
-const plantMats = { cabbage: mat(0x7cc24a), leafDark: mat(0x3f8f3a), carrotTop: mat(0x5eb043), orange: mat(0xf08a24), tea: mat(0x2f7d32), teaTip: mat(0x9bd25a) };
-// Hình dạng riêng từng loại cây (theo ảnh concept)
-function buildPlant(pl, crop, ripe, k, fruitMat) {
+const plantMats = {
+  cabbage: smat(0x8fd45a), cabbageDark: smat(0x5fb041), hmong: smat(0x2f8a45), hmongVein: smat(0x8a4f9e),
+  carrotTop: smat(0x6cc04a), orange: smat(0xff8a2a),
+  leafDark: smat(0x3f9a45), tomato: smat(0xf2483c), stake: smat(0xd9b257), calyx: smat(0x3f8f3a),
+  tea: smat(0x2f8a3e), teaTip: smat(0xb5e36a),
+  riceBlade: smat(0x8ccf55), riceGold: smat(0xf4c94a),
+  potatoLeaf: smat(0x58b04a), potato: smat(0xa0507a),
+  strawLeaf: smat(0x4fae4a), straw: smat(0xff3d5a), strawSeed: smat(0xffe9a8),
+  pad: smat(0x4fb35a), lotus: smat(0xffa3c6), lotusCore: smat(0xffd75e), water: smat(0x6cc3e0, { transparent: true, opacity: 0.85 })
+};
+// part(nhóm, hình, vật liệu, x,y,z, sx,sy,sz, rx,ry,rz)
+function part(pl, geo, m, x, y, z, sx, sy = sx, sz = sx, rx = 0, ry = 0, rz = 0) {
+  const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.rotation.set(rx, ry, rz);
+  o.castShadow = true; o.receiveShadow = true; pl.add(o); return o;
+}
+// Hình dạng riêng từng loại cây (theo bộ biểu tượng chibi C7-01); ripe = đã chín (có quả/củ/hoa)
+function buildPlant(pl, crop, ripe, k) {
+  const G = plantGeos, M = plantMats;
   if (crop === 'mustard' || crop === 'hmongmustard') {
-    addPart(pl, plantGeos.head, plantMats.cabbage, 0, 0.1, 0);
-    for (let j = 0; j < 3; j++) { const l = addPart(pl, plantGeos.leaf, plantMats.leafDark, Math.cos(j * 2.1) * 0.08, 0.12, Math.sin(j * 2.1) * 0.08); l.rotation.set(Math.sin(j * 2.1) * 0.9, 0, -Math.cos(j * 2.1) * 0.9); }
+    const leaf = crop === 'mustard' ? M.cabbage : M.hmong, inner = crop === 'mustard' ? M.cabbageDark : M.hmongVein;
+    for (let j = 0; j < 5; j++) { const a = j * 1.257 + k; part(pl, G.ball, leaf, Math.cos(a) * 0.06, 0.07, Math.sin(a) * 0.06, 0.05, 0.03, 0.1, 0.5, -a + Math.PI / 2, 0).rotation.order = 'YXZ'; }
+    part(pl, G.ball, inner, 0, 0.09, 0, 0.055, 0.07, 0.055);
   } else if (crop === 'carrot') {
-    for (let j = 0; j < 4; j++) { const l = addPart(pl, plantGeos.leaf, plantMats.carrotTop, 0, 0.14, 0); l.rotation.set((j - 1.5) * 0.25, j, (j % 2 ? 0.3 : -0.3)); }
-    if (ripe) { const r = addPart(pl, plantGeos.root, plantMats.orange, 0, 0.03, 0); r.rotation.x = Math.PI; }
-  } else if (crop === 'tomato' || crop === 'strawberry') {
-    if (crop === 'tomato') addPart(pl, plantGeos.stake, mats.woodLight, 0.06, 0.25, 0);
-    addPart(pl, sharedPlotGeos.bushLow, plantMats.leafDark, 0, 0.22, 0, true).scale.set(0.8, 1.3, 0.8);
-    if (ripe) { addPart(pl, sharedPlotGeos.fruit, fruitMat, 0.08, 0.2, 0.06); addPart(pl, sharedPlotGeos.fruit, fruitMat, -0.07, 0.32, 0.05); }
+    for (let j = 0; j < 3; j++) part(pl, G.cone, M.carrotTop, Math.cos(j * 2.1) * 0.02, 0.13, Math.sin(j * 2.1) * 0.02, 0.035, 0.2, 0.035, Math.sin(j * 2.1) * 0.35, 0, -Math.cos(j * 2.1) * 0.35);
+    if (ripe) part(pl, G.cone, M.orange, 0, 0.03, 0, 0.06, 0.14, 0.06, Math.PI, 0, 0);
+  } else if (crop === 'tomato') {
+    part(pl, G.stem, M.stake, 0.07, 0.2, 0, 0.012, 0.42, 0.012);
+    part(pl, G.ball, M.leafDark, 0, 0.17, 0, 0.11, 0.15, 0.11);
+    if (ripe) [[0.08, 0.14, 0.05], [-0.07, 0.22, 0.06], [0.02, 0.27, -0.08]].forEach(([x, y, z]) => { part(pl, G.ball, M.tomato, x, y, z, 0.05); part(pl, G.ball, M.calyx, x, y + 0.045, z, 0.025, 0.01, 0.025); });
   } else if (crop === 'tea') {
-    addPart(pl, plantGeos.teaBush, plantMats.tea, 0, 0.12, 0).scale.set(1.2, 0.8, 1.2);
-    if (ripe) addPart(pl, plantGeos.head, plantMats.teaTip, 0, 0.2, 0).scale.setScalar(0.45);
+    part(pl, G.ball, M.tea, 0, 0.1, 0, 0.14, 0.1, 0.14);
+    if (ripe) for (let j = 0; j < 4; j++) part(pl, G.ball, M.teaTip, Math.cos(j * 1.6 + k) * 0.08, 0.18, Math.sin(j * 1.6 + k) * 0.08, 0.03, 0.045, 0.03);
+  } else if (crop === 'rice') {
+    for (let j = 0; j < 5; j++) { const a = j * 1.26 + k; part(pl, G.cone, M.riceBlade, Math.cos(a) * 0.025, 0.14, Math.sin(a) * 0.025, 0.018, 0.28, 0.018, Math.sin(a) * 0.25, 0, -Math.cos(a) * 0.25); }
+    if (ripe) for (let j = 0; j < 3; j++) { const a = j * 2.1 + k; part(pl, G.capsule, M.riceGold, Math.cos(a) * 0.07, 0.25, Math.sin(a) * 0.07, 0.022, 0.05, 0.022, Math.sin(a) * 0.9, 0, -Math.cos(a) * 0.9); }
+  } else if (crop === 'sweetpotato') {
+    for (let j = 0; j < 4; j++) { const a = j * 1.57 + k; part(pl, G.ball, M.potatoLeaf, Math.cos(a) * 0.07, 0.06, Math.sin(a) * 0.07, 0.07, 0.02, 0.06, 0, -a, 0); }
+    if (ripe) part(pl, G.capsule, M.potato, 0.02, 0.04, 0.02, 0.04, 0.05, 0.04, 0, k, Math.PI / 2);
+  } else if (crop === 'strawberry') {
+    for (let j = 0; j < 3; j++) { const a = j * 2.1 + k; part(pl, G.ball, M.strawLeaf, Math.cos(a) * 0.05, 0.07, Math.sin(a) * 0.05, 0.06, 0.025, 0.06, 0.3, -a, 0); }
+    if (ripe) [[0.07, 0.05], [-0.06, -0.04]].forEach(([x, z]) => { part(pl, G.cone, M.straw, x, 0.05, z, 0.04, 0.07, 0.04, Math.PI, 0, 0); part(pl, G.ball, M.calyx, x, 0.09, z, 0.03, 0.01, 0.03); });
+  } else if (crop === 'lotus') {
+    part(pl, G.pad, M.pad, 0.03, 0.02, 0.03, 0.09, 0.008, 0.09);
+    part(pl, G.stem, M.pad, -0.02, 0.1, -0.02, 0.008, 0.18, 0.008);
+    if (ripe) { for (let j = 0; j < 6; j++) { const a = j * 1.05; part(pl, G.ball, M.lotus, -0.02 + Math.cos(a) * 0.035, 0.21, -0.02 + Math.sin(a) * 0.035, 0.025, 0.05, 0.02, Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5); } part(pl, G.ball, M.lotusCore, -0.02, 0.21, -0.02, 0.022, 0.015, 0.022); }
+    else part(pl, G.ball, M.lotus, -0.02, 0.2, -0.02, 0.025, 0.04, 0.025);
   } else {
-    addPart(pl, sharedPlotGeos.bushLow, plantMats.leafDark, 0, 0.14, 0);
-    if (ripe) addPart(pl, sharedPlotGeos.fruit, fruitMat, 0.05, 0.24, 0.05);
+    part(pl, G.ball, M.leafDark, 0, 0.12, 0, 0.1);
   }
 }
 
@@ -693,7 +780,7 @@ function redrawScene() {
     }
     g.visible = true;
     if (i === f.plots.length) {
-      addPart(g, sharedPlotGeos.soil, plotMats.unplowed, 0, 0.03, 0, false);
+      addPart(g, sharedPlotGeos.grassBed, plotMats.grassBed, 0, 0.0, 0, false);
       const border = new THREE.LineSegments(sharedPlotGeos.frame, plotMats.goldLine);
       border.position.y = 0.05;
       g.add(border);
@@ -701,12 +788,14 @@ function redrawScene() {
     }
     const p = f.plots[i];
     const wet = p && p.ready !== null;
-    addPart(g, sharedPlotGeos.soil, wet ? plotMats.wet : plotMats.dry, 0, 0.04, 0, false);
-    [-0.24, 0, 0.24].forEach(fz => addPart(g, sharedPlotGeos.furrow, wet ? plotMats.furrowWet : plotMats.furrowDry, 0, 0.09, fz, false));
+    addPart(g, sharedPlotGeos.rim, plotMats.rim, 0, 0.0, 0, false);
+    addPart(g, sharedPlotGeos.soil, wet ? plotMats.wet : plotMats.dry, 0, 0.02, 0, false);
+    if (p && p.crop === 'lotus') addPart(g, sharedPlotGeos.pond, plantMats.water, 0, 0.17, 0, false).scale.set(1, 1, 1.05);
+    else [-0.24, 0, 0.24].forEach(fz => addPart(g, sharedPlotGeos.furrow, wet ? plotMats.furrowWet : plotMats.furrowDry, 0, 0.15, fz, false));
     if (!p) continue; // Trạng thái 1: trống
 
     if (p.ready === null) { // Trạng thái 2: đã gieo
-      cropOffsets.forEach(([ox, oz]) => addPart(g, sharedPlotGeos.seed, plotMats.seed, ox, 0.13, oz, false));
+      cropOffsets.forEach(([ox, oz]) => addPart(g, sharedPlotGeos.seed, plotMats.seed, ox, 0.22, oz, false));
       continue;
     }
 
@@ -715,8 +804,8 @@ function redrawScene() {
     const plants = [];
     for (let k = 0; k < 6; k++) {
       const ox = (k % 3 - 1) * 0.27, oz = (Math.floor(k / 3) - 0.5) * 0.36;
-      const pl = new THREE.Group(); pl.position.set(ox, 0.12, oz); g.add(pl);
-      buildPlant(pl, p.crop, ripe, k, fruitMat);
+      const pl = new THREE.Group(); pl.position.set(ox, 0.19, oz); g.add(pl);
+      buildPlant(pl, p.crop, ripe, k);
       plants.push(pl);
     }
     // Cây lớn liên tục theo % thời gian chín (cập nhật mỗi khung hình trong animate)

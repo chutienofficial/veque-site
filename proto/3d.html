@@ -31,6 +31,31 @@
   .chip.me img{width:30px;height:30px;border-radius:50%;object-fit:cover;object-position:top;background:#f4ecd6}
   a.chip{text-decoration:none;color:#263b2e;font-weight:700}
   .play .note,.play #skip,.play #reset{display:none}
+  .sr{position:absolute!important;left:-9999px}
+  #catBtn{display:flex;align-items:center;gap:6px;background:#fffef9;color:#263b2e;padding:4px 12px 4px 4px}
+  #catBtn img{width:34px;height:34px}
+  .cat{position:fixed;inset:0;background:#1a2a1f88;z-index:5;display:flex;align-items:center;justify-content:center;padding:12px}
+  .cat[hidden]{display:none}
+  .cat .box{background:#fffaf0;border-radius:18px;max-width:980px;width:100%;max-height:88vh;overflow:auto;box-shadow:0 10px 40px #0005;padding:16px 18px}
+  .cat h2{margin:0 0 4px;color:#305d3e;font-size:22px}
+  .cat .sub{margin:0 0 12px;color:#5a6a5e;font-size:13px}
+  .cat .x{position:sticky;top:0;float:right;background:#e8ecdf;color:#31553b;padding:6px 12px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+  .card{background:#fff;border:2px solid #eee3c8;border-radius:16px;padding:10px;display:flex;flex-direction:column;gap:6px;position:relative}
+  .card.sel{border-color:#e5ad50;box-shadow:0 0 0 3px #e5ad5055}
+  .card.lock{opacity:.6}
+  .card .pic{width:110px;height:110px;align-self:center;filter:drop-shadow(0 4px 4px #0002)}
+  .card .lock .pic{filter:grayscale(.7)}
+  .card h3{margin:0;font-size:17px;color:#263b2e;text-align:center}
+  .card .tag{align-self:center;font-size:11px;font-weight:700;border-radius:999px;padding:2px 8px;background:#e7f3dc;color:#3d6b2f}
+  .card .tag.sp{background:#fdebc8;color:#8a5a12}
+  .card dl{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;margin:0;font-size:13px;color:#3a4a3e}
+  .card dt{color:#7a857c}.card dd{margin:0;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .card .why{font-size:12px;color:#a0522d;text-align:center;font-weight:700}
+  .card .acts{display:flex;gap:6px;margin-top:auto}
+  .card .acts button{flex:1;padding:8px 6px;font-size:13px}
+  .card .acts .buy{background:#e5ad50;color:#3b2a10}
+  @media(max-width:600px){.cards{grid-template-columns:1fr 1fr;gap:8px}.card{padding:8px}.card .pic{width:76px;height:76px}.card h3{font-size:15px}.card dl{font-size:11px}.card .acts{flex-direction:column}.cat .box{padding:12px}}
   @media(max-width:600px){.note{display:none}}
   @media(prefers-reduced-motion:reduce){.lbl .ripe{animation:none}}
 </style>
@@ -44,10 +69,19 @@
   <div class="chip">⭐ <b id="level"></b></div>
 </div>
 <div class="tip" id="tip" role="status" aria-live="polite"></div>
-<div class="note">Bản dựng thử 3D (Three.js). Mô hình low-poly dựng bằng code, sẽ thay bằng model glTF. Kéo để xoay, kéo hai ngón hoặc chuột phải để di chuyển, cuộn hoặc chụm để phóng to. Ngày đêm chạy theo giờ game. Save riêng, không đụng bản chơi chính.</div>
+<div class="note">Bản dựng thử 3D (Three.js). Nhấn giữ ô đất, cây, con vật để dời chỗ. Kéo để xoay, kéo hai ngón hoặc chuột phải để di chuyển, cuộn hoặc chụm để phóng to. Ngày đêm chạy theo giờ game. Save riêng, không đụng bản chơi chính.</div>
+<div class="cat" id="catalog" role="dialog" aria-modal="true" aria-labelledby="catTitle" hidden>
+  <div class="box">
+    <button class="x" id="catClose">✕ Đóng</button>
+    <h2 id="catTitle">🌱 Danh mục cây trồng</h2>
+    <p class="sub">Chọn cây để gieo vào ô đất trống, hoặc mua thêm hạt. Đặc sản vùng chỉ trồng được ở đúng địa phương của bạn và mở từ cấp 2.</p>
+    <div class="cards" id="catCards"></div>
+  </div>
+</div>
 <nav class="plotlist" id="plotlist" aria-label="Các ô đất (dùng bàn phím)"></nav>
 <div class="bar">
-  <select id="seed" aria-label="Hạt giống"></select>
+  <select id="seed" class="sr" aria-label="Hạt giống" tabindex="-1"></select>
+  <button id="catBtn" aria-haspopup="dialog"><img id="catIcon" alt=""><span id="catLabel">Cây trồng</span></button>
   <button id="feed">🐔 Cho gà ăn</button>
   <button id="eggs">🥚 Lấy trứng</button>
   <button id="sell">🧺 Bán hết</button>
