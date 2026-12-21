@@ -540,6 +540,12 @@ placeModel('well.glb', { width: 1.1, x: -5.0, z: -3.7, rotY: 0.6 });
 placeModel('jars.glb', { width: 1.0, x: 0.75, z: -4.5, rotY: -0.4 });
 placeModel('buffalo.glb', { width: 1.7, x: -3.6, z: 4.7, rotY: 0.9, id: 'buffalo', name: 'Con trâu' });
 placeModel('dog.glb', { width: 0.6, x: 0.9, z: 1.9, rotY: 0.5, id: 'dog', name: 'Chú chó' });
+// Vật nuôi chibi đợt 2 (ChatGPT C8-02 → Tripo): lợn ỉ, vịt bầu, mèo mướp, dê núi
+placeModel('pig.glb', { width: 0.85, x: -2.4, z: 3.2, rotY: 0.6, id: 'pig', name: 'Lợn ỉ' });
+placeModel('duck.glb', { width: 0.5, x: 2.45, z: -2.25, rotY: 0.5, id: 'duck0', name: 'Vịt bầu' });
+placeModel('duck.glb', { width: 0.46, x: 5.2, z: -2.3, rotY: -0.5, id: 'duck1', name: 'Vịt bầu' });
+placeModel('cat.glb', { width: 0.42, x: 0.55, z: -1.5, rotY: 0.2, id: 'cat', name: 'Mèo mướp' });
+placeModel('goat.glb', { width: 0.8, x: -1.55, z: 4.05, rotY: 0.4, id: 'goat', name: 'Dê núi' });
 [[2.5, 2.5, 0.3], [2.75, 2.65, 2.2], [3.5, 2.4, 4]].forEach(([x, z, r], i) => placeModel('chick.glb', { width: 0.22, x, z, rotY: r, id: 'chick' + i, name: 'Gà con' }));
 // ---------- Cổng nông trại chibi có bảng tên (ở lối vào hàng rào phía trước) ----------
 function farmName() {
@@ -1613,6 +1619,7 @@ window.__veque3d = {
   get farmer() { return { x: farmer.g.position.x, z: farmer.g.position.z, busy: !!farmer.job }; },
   state: () => state,
   layout: () => layout,
+  cam: (x, y, z, tx, ty, tz) => { camera.position.set(x, y, z); controls.target.set(tx, ty, tz); controls.update(); },
   objScreen: id => { const m = movables.find(x => x.id === id); if (!m) return null; const v = m.obj.position.clone().setY(0.3).project(camera); return { x: (v.x * 0.5 + 0.5) * window.innerWidth, y: (-v.y * 0.5 + 0.5) * window.innerHeight }; },
   plotScreen: i => {
     const { gx, gy } = plotCell(i);
